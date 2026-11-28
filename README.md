@@ -62,7 +62,7 @@ A backend-focused personal finance management platform built with Java microserv
 ## Planned Features
 
 - [x] Project documentation and architecture design
-- [ ] User registration and JWT authentication
+- [x] User registration and JWT authentication (User Service; Gateway routing pending Day 1C)
 - [ ] Personal expense CRUD with category/monthly filtering
 - [ ] Monthly and category-wise analytics
 - [ ] AI-generated spending insights (Google Gemini)

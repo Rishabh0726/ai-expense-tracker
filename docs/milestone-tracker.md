@@ -1,6 +1,6 @@
 # Milestone Tracker — AI-Powered Expense Tracker
 
-> **Last updated:** 2026-11-28 (Day 1A — Project Foundation and Infrastructure)
+> **Last updated:** 2026-11-28 (Day 1B — User Service and Authentication)
 
 ---
 
@@ -34,13 +34,13 @@
 |---|---|---|---|---|
 | D1.1 | Initialize Maven projects (6 services) | ✅ | Spring Boot `4.0.10`, Cloud `2025.1.5`, Maven Wrapper `3.9.9` | `.\mvnw.cmd -q dependency:resolve compile` exited `0` for all 6 services |
 | D1.2 | Docker Compose with MySQL 8.4 | ✅ | MySQL 8.4 starts, 5 DBs & `caching_sha2_password` users created, isolation verified | `docker compose up -d mysql` healthy (`8.4.13`); `SHOW DATABASES` + `ERROR 1044` cross-DB denial verified |
-| D1.3 | User entity + Flyway (`starter-flyway`) | ⏳ | `users` table created with `CHAR(36)` UUID | Hibernate `validate` passes |
-| D1.4 | User registration (`BCryptPasswordEncoder`) | ⏳ | Email uniqueness, returns DTO without hash | POST returns 201; duplicate returns 409 |
-| D1.5 | User login + `NimbusJwtEncoder` | ⏳ | HS256 JWT with `sub`, `iss`, `aud`, `exp` (1h) | Token claims verified |
-| D1.6 | Profile endpoints + OAuth2 Resource Server | ⏳ | `NimbusJwtDecoder` validates protected endpoints | No password hash in responses |
+| D1.3 | User entity + Flyway (`starter-flyway`) | ✅ | `users` table created with `CHAR(36)` UUID | `V1__create_users_table.sql` executed on MySQL 8.4 (`users_db`); Hibernate `validate` passed |
+| D1.4 | User registration (`BCryptPasswordEncoder`) | ✅ | Email uniqueness, returns DTO without hash | `POST /api/auth/register` verified: `201` on new, `409` on duplicate |
+| D1.5 | User login + `NimbusJwtEncoder` | ✅ | HS256 JWT with `sub`, `iss`, `aud`, `exp` (1h) | `POST /api/auth/login` verified: `200` + JWT on valid, `401` on invalid |
+| D1.6 | Profile endpoints + OAuth2 Resource Server | ✅ | `NimbusJwtDecoder` validates protected endpoints | `GET/PUT /api/users/me` (`200`/`401`) and `GET /api/users/{id}` (`200`) verified |
 | D1.7 | API Gateway (`gateway-server-webflux`) | ⏳ | Routes `/api/auth/**`, `/api/users/**`; excludes `/internal/**` | Requests via `:8080` reach user-service |
 | D1.8 | Gateway reactive JWT validation | ⏳ | `NimbusReactiveJwtDecoder` enforces auth on protected routes | 401 without token; 200 with valid token |
-| D1.9 | Unit tests for JWT + registration | ⏳ | Tests pass for Nimbus JWT gen/validation, BCrypt | `./mvnw test` passes |
+| D1.9 | Unit tests for JWT + registration | ✅ | Tests pass for Nimbus JWT gen/validation, BCrypt, WebMvc | `.\mvnw.cmd verify`: 29 tests run, 0 failures, 0 errors, exit `0` |
 
 ---
 

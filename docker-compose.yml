@@ -32,6 +32,35 @@ services:
       retries: 10
       start_period: 30s
 
+  user-service:
+    build:
+      context: ./user-service
+      dockerfile: Dockerfile
+    container_name: expense-tracker-user-service
+    restart: unless-stopped
+    environment:
+      USER_SERVICE_PORT: ${USER_SERVICE_PORT:-8081}
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      USER_DB_NAME: ${USER_DB_NAME:-users_db}
+      USER_DB_USERNAME: ${USER_DB_USERNAME:-user_svc}
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD:?USER_DB_PASSWORD must be set}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      JWT_ISSUER: ${JWT_ISSUER:-ai-expense-tracker}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-ai-expense-tracker-api}
+      JWT_EXPIRATION_SECONDS: ${JWT_EXPIRATION_SECONDS:-3600}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - expense-tracker-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8081/actuator/health | grep -q '\"UP\"' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
 volumes:
   mysql_data:
     name: ai_expense_tracker_mysql_data

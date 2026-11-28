@@ -13,6 +13,14 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+  flyway:
+    enabled: true
+
+jwt:
+  secret: ${JWT_SECRET}
+  issuer: ${JWT_ISSUER:ai-expense-tracker}
+  audience: ${JWT_AUDIENCE:ai-expense-tracker-api}
+  expiration-seconds: ${JWT_EXPIRATION_SECONDS:3600}
 
 management:
   endpoints:

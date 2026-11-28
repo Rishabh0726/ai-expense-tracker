@@ -123,12 +123,11 @@
 ```json
 {
   "id": "550e8400-e29b-41d4-a716-446655440000",
-  "fullName": "Rishabh Tiwari",
-  "email": "rishabh@example.com"
+  "fullName": "Rishabh Tiwari"
 }
 ```
 
-> **Note:** Excludes `passwordHash`, `createdAt`, `updatedAt`.
+> **Note (Phase 1C Privacy Refinement):** Excludes `email`, `passwordHash`, `createdAt`, and `updatedAt` to avoid exposing private account details in arbitrary authenticated user lookups. Email remains available on `GET /api/users/me`.
 
 **Errors:** `404` User not found
 
