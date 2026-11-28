@@ -1,6 +1,6 @@
 # Milestone Tracker — AI-Powered Expense Tracker
 
-> **Last updated:** 2026-11-28 (Day 1B — User Service and Authentication)
+> **Last updated:** 2026-11-28 (Day 1C — API Gateway Implementation and Security)
 
 ---
 
@@ -38,8 +38,8 @@
 | D1.4 | User registration (`BCryptPasswordEncoder`) | ✅ | Email uniqueness, returns DTO without hash | `POST /api/auth/register` verified: `201` on new, `409` on duplicate |
 | D1.5 | User login + `NimbusJwtEncoder` | ✅ | HS256 JWT with `sub`, `iss`, `aud`, `exp` (1h) | `POST /api/auth/login` verified: `200` + JWT on valid, `401` on invalid |
 | D1.6 | Profile endpoints + OAuth2 Resource Server | ✅ | `NimbusJwtDecoder` validates protected endpoints | `GET/PUT /api/users/me` (`200`/`401`) and `GET /api/users/{id}` (`200`) verified |
-| D1.7 | API Gateway (`gateway-server-webflux`) | ⏳ | Routes `/api/auth/**`, `/api/users/**`; excludes `/internal/**` | Requests via `:8080` reach user-service |
-| D1.8 | Gateway reactive JWT validation | ⏳ | `NimbusReactiveJwtDecoder` enforces auth on protected routes | 401 without token; 200 with valid token |
+| D1.7 | API Gateway (`gateway-server-webflux`) | ✅ | Routes `/api/auth/**`, `/api/users/**`, business routes; excludes `/internal/**` | 26-step E2E via `http://localhost:8080` verified; `/internal/**` returns `403`; unavailable svc returns `503` |
+| D1.8 | Gateway reactive JWT validation | ✅ | `NimbusReactiveJwtDecoder` enforces auth on protected routes | `.\mvnw.cmd verify` (17/17 tests) + E2E verified (`401` on missing/expired/tampered/bad-claims) |
 | D1.9 | Unit tests for JWT + registration | ✅ | Tests pass for Nimbus JWT gen/validation, BCrypt, WebMvc | `.\mvnw.cmd verify`: 29 tests run, 0 failures, 0 errors, exit `0` |
 
 ---

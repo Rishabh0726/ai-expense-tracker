@@ -4,6 +4,63 @@ server:
 spring:
   application:
     name: api-gateway
+  cloud:
+    gateway:
+      server:
+        webflux:
+          httpclient:
+            connect-timeout: 5000
+            response-timeout: 15s
+          routes:
+            - id: user-auth-route
+              uri: ${USER_SERVICE_URL:http://user-service:8081}
+              predicates:
+                - Path=/api/auth/**
+            - id: user-profile-route
+              uri: ${USER_SERVICE_URL:http://user-service:8081}
+              predicates:
+                - Path=/api/users/**
+            - id: expense-route
+              uri: ${EXPENSE_SERVICE_URL:http://expense-service:8082}
+              predicates:
+                - Path=/api/expenses/**
+            - id: analytics-route
+              uri: ${ANALYTICS_SERVICE_URL:http://analytics-service:8083}
+              predicates:
+                - Path=/api/analytics/**
+            - id: splitting-route
+              uri: ${SPLITTING_SERVICE_URL:http://splitting-service:8084}
+              predicates:
+                - Path=/api/groups/**
+            - id: budget-route
+              uri: ${ALERT_SERVICE_URL:http://alert-service:8085}
+              predicates:
+                - Path=/api/budgets/**
+            - id: alert-route
+              uri: ${ALERT_SERVICE_URL:http://alert-service:8085}
+              predicates:
+                - Path=/api/alerts/**
+            - id: user-service-docs-route
+              uri: ${USER_SERVICE_URL:http://user-service:8081}
+              predicates:
+                - Path=/v3/api-docs/user-service
+              filters:
+                - RewritePath=/v3/api-docs/user-service, /v3/api-docs
+
+jwt:
+  secret: ${JWT_SECRET}
+  issuer: ${JWT_ISSUER:ai-expense-tracker}
+  audience: ${JWT_AUDIENCE:ai-expense-tracker-api}
+
+springdoc:
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+    urls:
+      - name: User Service
+        url: /v3/api-docs/user-service
+  api-docs:
+    enabled: true
 
 management:
   endpoints:

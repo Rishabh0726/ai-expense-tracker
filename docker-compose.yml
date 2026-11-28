@@ -61,6 +61,36 @@ services:
       retries: 10
       start_period: 30s
 
+  api-gateway:
+    build:
+      context: ./api-gateway
+      dockerfile: Dockerfile
+    container_name: expense-tracker-api-gateway
+    restart: unless-stopped
+    ports:
+      - "127.0.0.1:${GATEWAY_PORT:-8080}:8080"
+    environment:
+      GATEWAY_PORT: ${GATEWAY_PORT:-8080}
+      USER_SERVICE_URL: ${USER_SERVICE_URL:-http://user-service:8081}
+      EXPENSE_SERVICE_URL: ${EXPENSE_SERVICE_URL:-http://expense-service:8082}
+      ANALYTICS_SERVICE_URL: ${ANALYTICS_SERVICE_URL:-http://analytics-service:8083}
+      SPLITTING_SERVICE_URL: ${SPLITTING_SERVICE_URL:-http://splitting-service:8084}
+      ALERT_SERVICE_URL: ${ALERT_SERVICE_URL:-http://alert-service:8085}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      JWT_ISSUER: ${JWT_ISSUER:-ai-expense-tracker}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-ai-expense-tracker-api}
+    depends_on:
+      user-service:
+        condition: service_healthy
+    networks:
+      - expense-tracker-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8080/actuator/health | grep -q '\"UP\"' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
 volumes:
   mysql_data:
     name: ai_expense_tracker_mysql_data

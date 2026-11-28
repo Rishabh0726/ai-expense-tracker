@@ -53,8 +53,8 @@
 | Spring Boot compatibility | `4.0.x` (specifically aligned with `4.0.10`) |
 | Gateway starter | `org.springframework.cloud:spring-cloud-starter-gateway-server-webflux` |
 
-**Important Spring Cloud 2025.1 Artifact Change:**
-In Spring Cloud 2025.1, the legacy `spring-cloud-starter-gateway` artifact was replaced by `spring-cloud-starter-gateway-server-webflux` (reactive Netty-based) and `spring-cloud-starter-gateway-server-webmvc`. We use `spring-cloud-starter-gateway-server-webflux`.
+**Important Spring Cloud 2025.1 Artifact & Config Change:**
+In Spring Cloud 2025.1, the legacy `spring-cloud-starter-gateway` artifact was replaced by `spring-cloud-starter-gateway-server-webflux` (reactive Netty-based) and `spring-cloud-starter-gateway-server-webmvc`. We use `spring-cloud-starter-gateway-server-webflux`, whose YAML configuration prefix is `spring.cloud.gateway.server.webflux` (routes and `httpclient` timeouts).
 
 **Maven BOM:**
 ```xml
