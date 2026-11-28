@@ -1,0 +1,21 @@
+server:
+  port: ${ANALYTICS_SERVICE_PORT:8083}
+
+spring:
+  application:
+    name: analytics-service
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${ANALYTICS_DB_NAME:analytics_db}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    username: ${ANALYTICS_DB_USERNAME}
+    password: ${ANALYTICS_DB_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

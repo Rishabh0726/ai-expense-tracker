@@ -1,0 +1,21 @@
+server:
+  port: ${SPLITTING_SERVICE_PORT:8084}
+
+spring:
+  application:
+    name: splitting-service
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${SPLITTING_DB_NAME:splitting_db}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    username: ${SPLITTING_DB_USERNAME}
+    password: ${SPLITTING_DB_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

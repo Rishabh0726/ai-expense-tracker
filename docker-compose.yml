@@ -1,0 +1,42 @@
+services:
+  mysql:
+    image: mysql:8.4
+    container_name: expense-tracker-mysql
+    restart: unless-stopped
+    environment:
+      MYSQL_ROOT_PASSWORD: ${MYSQL_ROOT_PASSWORD:?MYSQL_ROOT_PASSWORD must be set}
+      USER_DB_NAME: ${USER_DB_NAME:-users_db}
+      USER_DB_USERNAME: ${USER_DB_USERNAME:-user_svc}
+      USER_DB_PASSWORD: ${USER_DB_PASSWORD:?USER_DB_PASSWORD must be set}
+      EXPENSE_DB_NAME: ${EXPENSE_DB_NAME:-expenses_db}
+      EXPENSE_DB_USERNAME: ${EXPENSE_DB_USERNAME:-expense_svc}
+      EXPENSE_DB_PASSWORD: ${EXPENSE_DB_PASSWORD:?EXPENSE_DB_PASSWORD must be set}
+      ANALYTICS_DB_NAME: ${ANALYTICS_DB_NAME:-analytics_db}
+      ANALYTICS_DB_USERNAME: ${ANALYTICS_DB_USERNAME:-analytics_svc}
+      ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD:?ANALYTICS_DB_PASSWORD must be set}
+      SPLITTING_DB_NAME: ${SPLITTING_DB_NAME:-splitting_db}
+      SPLITTING_DB_USERNAME: ${SPLITTING_DB_USERNAME:-splitting_svc}
+      SPLITTING_DB_PASSWORD: ${SPLITTING_DB_PASSWORD:?SPLITTING_DB_PASSWORD must be set}
+      ALERT_DB_NAME: ${ALERT_DB_NAME:-alerts_db}
+      ALERT_DB_USERNAME: ${ALERT_DB_USERNAME:-alert_svc}
+      ALERT_DB_PASSWORD: ${ALERT_DB_PASSWORD:?ALERT_DB_PASSWORD must be set}
+    volumes:
+      - mysql_data:/var/lib/mysql
+      - ./docker/init-db:/docker-entrypoint-initdb.d:ro
+    networks:
+      - expense-tracker-network
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h localhost -u root -p$$MYSQL_ROOT_PASSWORD || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+volumes:
+  mysql_data:
+    name: ai_expense_tracker_mysql_data
+
+networks:
+  expense-tracker-network:
+    name: ai_expense_tracker_network
+    driver: bridge

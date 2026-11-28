@@ -1,0 +1,21 @@
+server:
+  port: ${ALERT_SERVICE_PORT:8085}
+
+spring:
+  application:
+    name: alert-service
+  datasource:
+    url: jdbc:mysql://${MYSQL_HOST:localhost}:${MYSQL_PORT:3306}/${ALERT_DB_NAME:alerts_db}?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    username: ${ALERT_DB_USERNAME}
+    password: ${ALERT_DB_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health

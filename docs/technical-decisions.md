@@ -1,0 +1,237 @@
+# Technical Decisions — AI-Powered Expense Tracker
+
+> **Status:** Revised in Phase 0.1. All versions and architectural decisions verified against official documentation.
+
+---
+
+## 1. Java Version
+
+### Decision: Java 21 LTS (Temurin)
+
+| Factor | Java 17 | Java 21 |
+|---|---|---|
+| LTS Support | Until Sept 2027 | Until Sept 2031 |
+| Spring Boot 4.0.x | Supported (minimum) | Supported (recommended) |
+| Virtual Threads / Pattern Matching / Records | Partial | Full stable support |
+| Developer's local JDK | Not installed | 21.0.12.1 (Temurin) installed |
+
+**Justification:** Java 21 is locally installed, is fully supported by Spring Boot 4.0.10, and has longer LTS support.
+
+**Reference:** [Spring Boot 4.0 System Requirements](https://docs.spring.io/spring-boot/4.0/system-requirements.html)
+
+---
+
+## 2. Spring Boot Version & Boot 4 Architectural Changes
+
+### Decision: Spring Boot 4.0.10
+
+| Criteria | Decision |
+|---|---|
+| Version | `4.0.10` |
+| Java compatibility | 17–25 (using Java 21 LTS) |
+| Spring Framework | 7.0.x |
+| Jakarta EE | Jakarta EE 11 (`jakarta.*` namespace) |
+| Default JSON library | Jackson 3 (`tools.jackson.*`) |
+
+**Spring Boot 4 Changes Accounted For:**
+1. **Modularized Starters:** `spring-boot-starter-web` is replaced by `spring-boot-starter-webmvc` (and `spring-boot-starter-webmvc-test` for MVC slice tests). Flyway uses the dedicated `spring-boot-starter-flyway` starter.
+2. **Jackson 3 (`tools.jackson.*`):** Spring Boot 4 defaults to Jackson 3 (`JsonMapper` / `tools.jackson.databind.*`) instead of Jackson 2 (`com.fasterxml.jackson.*`). DTOs and custom serialization must target Jackson 3 annotations/APIs.
+3. **Testing:** Use JUnit 5 and Spring Framework 7's `@MockitoBean` (replacing `@MockBean`).
+4. **Spring Security 7:** Built-in OAuth2 Resource Server and Nimbus JWT support align natively with Spring Boot 4.
+
+**Reference:** [Spring Boot 4.0 Release Notes & Blog](https://spring.io/projects/spring-boot)
+
+---
+
+## 3. Spring Cloud Release Train & Gateway
+
+### Decision: Spring Cloud 2025.1.5 (Oakwood)
+
+| Criteria | Decision |
+|---|---|
+| Release train | `2025.1.5` (Oakwood) |
+| Spring Boot compatibility | `4.0.x` (specifically aligned with `4.0.10`) |
+| Gateway starter | `org.springframework.cloud:spring-cloud-starter-gateway-server-webflux` |
+
+**Important Spring Cloud 2025.1 Artifact Change:**
+In Spring Cloud 2025.1, the legacy `spring-cloud-starter-gateway` artifact was replaced by `spring-cloud-starter-gateway-server-webflux` (reactive Netty-based) and `spring-cloud-starter-gateway-server-webmvc`. We use `spring-cloud-starter-gateway-server-webflux`.
+
+**Maven BOM:**
+```xml
+<dependencyManagement>
+    <dependencies>
+        <dependency>
+            <groupId>org.springframework.cloud</groupId>
+            <artifactId>spring-cloud-dependencies</artifactId>
+            <version>2025.1.5</version>
+            <type>pom</type>
+            <scope>import</scope>
+        </dependency>
+    </dependencies>
+</dependencyManagement>
+```
+
+**References:**
+- [Spring Cloud 2025.1.5 Release Announcement](https://spring.io/blog/2026/11/20/spring-cloud-2025-1-5-has-been-released/)
+- [Spring Cloud 2025.1 Reference Documentation](https://docs.spring.io/spring-cloud-release/reference/2025.1/index.html)
+
+---
+
+## 4. Springdoc OpenAPI
+
+### Decision: Springdoc OpenAPI 3.0.x (`3.0.3`)
+
+| Component | Artifact |
+|---|---|
+| Business services (MVC) | `org.springdoc:springdoc-openapi-starter-webmvc-ui:3.0.3` |
+| API Gateway (WebFlux) | `org.springdoc:springdoc-openapi-starter-webflux-ui:3.0.3` |
+
+**Key point:** Springdoc `3.0.x` is built specifically for Spring Boot 4.0.x (Spring Framework 7 + Jackson 3). Springdoc v2.x targets Spring Boot 3.x and is incompatible.
+
+**Reference:** [Springdoc OpenAPI Documentation](https://springdoc.org/)
+
+---
+
+## 5. MySQL 8.4 LTS
+
+### Decision: MySQL 8.4 LTS (Docker image: `mysql:8.4`)
+
+| Criteria | Decision |
+|---|---|
+| Docker image | `mysql:8.4` |
+| JDBC driver | `com.mysql:mysql-connector-j` (BOM-managed, 8.4+) |
+| Driver class | `com.mysql.cj.jdbc.Driver` |
+| Auth plugin | `caching_sha2_password` (default in 8.4; `mysql_native_password` disabled) |
+| Character set | `utf8mb4` / `utf8mb4_unicode_ci` |
+
+**Compatibility Note:** MySQL 8.4 LTS disables `mysql_native_password` by default. Database init scripts must create users compatible with `caching_sha2_password`, and `mysql-connector-j` 8.4+ (managed by Spring Boot 4 BOM) supports it natively. Flyway 10.15+/11+ (managed by Spring Boot 4 BOM) natively supports MySQL 8.4.
+
+**Reference:** [MySQL 8.4 Reference Manual](https://dev.mysql.com/doc/refman/8.4/en/)
+
+---
+
+## 6. JWT & Spring Security Implementation
+
+### Decision: Spring Security Built-In JWT (`NimbusJwtEncoder`, `NimbusJwtDecoder`, OAuth2 Resource Server)
+
+Instead of adding third-party `io.jsonwebtoken` (JJWT) dependencies and custom JWT parsing filters, we use Spring Security's built-in JWT infrastructure (`spring-boot-starter-oauth2-resource-server` + `spring-boot-starter-security`):
+
+| Component | Implementation |
+|---|---|
+| Password hashing | `BCryptPasswordEncoder` |
+| Token generation (User Service only) | `NimbusJwtEncoder` (HS256 via `OctetSequenceKey` / `ImmutableSecret`) |
+| Token validation (MVC services) | `spring-boot-starter-oauth2-resource-server` + `NimbusJwtDecoder` |
+| Token validation (API Gateway) | Reactive Spring Security `oauth2ResourceServer().jwt()` + `NimbusReactiveJwtDecoder` |
+| Signing algorithm | HS256 with Base64-encoded 256-bit+ `JWT_SECRET` |
+| Claims | `sub` (user UUID), `iss` (`JWT_ISSUER`), `aud` (`JWT_AUDIENCE`), `iat`, `exp` (1 hour) |
+
+**Clarification:** Using `spring-boot-starter-oauth2-resource-server` configures Spring Security to validate self-issued JWT bearer tokens cleanly. It does **not** imply implementing an external OAuth 2.0 / OIDC login flow.
+
+**Issuer & Token Issuance Policy:**
+- **Only User Service** holds `NimbusJwtEncoder` and issues user access tokens during `POST /api/auth/login`.
+- Both API Gateway and every downstream microservice validate signature, `exp`, `iss`, and `aud`.
+
+**Security Trade-off of Shared Symmetric Key (HS256):**
+- **Pro:** Simple configuration; stateless validation across all services without an auth-server call.
+- **Con:** Any service holding `JWT_SECRET` has the technical capability to sign tokens.
+- **Mitigation (V1):** Acceptable for a 5-day portfolio project. Production upgrade path is asymmetric RS256/ES256 where only User Service holds the private key and publishes a JWK Set (`jwk-set-uri`).
+
+---
+
+## 7. Schema Migration Strategy
+
+### Decision: Flyway (`spring-boot-starter-flyway` + `flyway-mysql`) with Hibernate `ddl-auto=validate`
+
+| Component | Configuration |
+|---|---|
+| Starter | `org.springframework.boot:spring-boot-starter-flyway` |
+| MySQL module | `org.flywaydb:flyway-mysql` (BOM-managed) |
+| Hibernate DDL mode | `validate` |
+| Migration location | `src/main/resources/db/migration/` |
+| Naming convention | `V{version}__{description}.sql` |
+
+---
+
+## 8. Google Gemini API Integration
+
+### Decision: Direct REST API Integration via Spring `RestClient`
+
+Instead of adding an external AI SDK dependency (`com.google.genai:google-genai`), Analytics Service calls the Gemini REST API directly using Spring's `RestClient`:
+
+| Criteria | Decision |
+|---|---|
+| HTTP Client | Spring `RestClient` (configured with explicit connect & read timeouts) |
+| Endpoint | `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` |
+| Authentication | `x-goog-api-key` HTTP header (never logged or placed in URL query strings) |
+| Default Model | `gemini-3.8-flash` (configurable via `GEMINI_MODEL` env var; `gemini-2.0-flash` removed as retired) |
+| Structured Output | `generationConfig.responseMimeType = "application/json"` + `responseJsonSchema` |
+| Timeouts | Connect: 5s, Read: 20s |
+| Failure Handling | Handles HTTP 4xx/5xx, quota exhaustion (429), model unavailability (404/503), timeouts, and malformed JSON; never fabricates AI output |
+
+**Insight Generation & Retrieval Strategy:**
+- `POST /api/analytics/insights`: Deterministically calculates spending summary, calls Gemini REST API, validates JSON response, persists in `analytics_db`, returns `201 Created` (or `503 Service Unavailable` if Gemini fails).
+- `GET /api/analytics/insights`: Retrieves previously persisted insights from `analytics_db` (`200 OK`).
+- Normal analytics endpoints (`/summary`, `/monthly`, `/categories`, `/top-categories`) remain 100% functional when Gemini is unavailable.
+
+**Pending Runtime Verification:** Actual API-key access, quota availability, and live `gemini-3.8-flash` invocation will be verified during Day 3.
+
+**Reference:** [Google AI Gemini API Models & Structured Outputs](https://ai.google.dev/gemini-api/docs/models)
+
+---
+
+## 9. Internal Service Authentication & Dependency Decoupling
+
+### Decision: Shared Service Credential (`X-Service-Token`) + Non-Circular Expense CUD Push
+
+- Public Gateway routes never expose `/internal/**`.
+- Internal endpoints enforce a dedicated Spring Security filter chain (`@Order(1)`) validating `X-Service-Token` against `INTERNAL_SERVICE_SECRET` (constant-time check).
+- `GET /internal/expenses/category-total` additionally requires the authenticated user's `Authorization: Bearer <token>` and verifies `sub == userId`.
+- `POST /internal/alerts/evaluate` receives the already-committed total from Expense Service so Alert Service never calls back into Expense Service during expense CUD.
+
+---
+
+## 10. Financial Rounding Strategy
+
+### Decision: Exact Integer Smallest-Currency-Unit (Paise) Allocation
+
+- All monetary inputs validated to `<= 2` decimal places (`DECIMAL(12,2)`).
+- Equal splits convert `totalAmount` to `long` paise (`movePointRight(2).longValueExact()`), divide by `N`, and distribute the `remainder` paise (`+1` paisa each to the first `remainder` participants) before converting back to `BigDecimal.valueOf(paise, 2)`.
+- Guarantees zero floating-point arithmetic, exact sum equality, and zero-sum group balances.
+
+---
+
+## 11. Maven & Docker Configuration
+
+| Criteria | Decision |
+|---|---|
+| Maven version | `3.9.9` (via Maven Wrapper `mvnw` in each service) |
+| Java version | `21` |
+| Docker build image | `maven:3.9.9-eclipse-temurin-21-alpine` |
+| Docker runtime image | `eclipse-temurin:21-jre-alpine` |
+| Compose file | `docker-compose.yml` at repository root |
+
+---
+
+## 12. Dependency Compatibility Matrix
+
+| Dependency | Version | Compatible With |
+|---|---|---|
+| Java (Temurin) | 21.0.12.1 | Spring Boot 4.0.10 ✅ |
+| Spring Boot | 4.0.10 | Java 17–25, Spring Framework 7 ✅ |
+| Spring Cloud | 2025.1.5 (Oakwood) | Spring Boot 4.0.10 ✅ |
+| Spring Cloud Gateway | BOM-managed (`gateway-server-webflux`) | Spring Cloud 2025.1.5 ✅ |
+| Springdoc OpenAPI | 3.0.3 | Spring Boot 4.0.x ✅ |
+| MySQL Server | 8.4 LTS (`mysql:8.4`) | Connector/J 8.4+ & Flyway 10.15+/11+ ✅ |
+| Flyway | BOM-managed (`starter-flyway` + `flyway-mysql`) | Spring Boot 4.0.10 & MySQL 8.4 ✅ |
+| Spring Security JWT | BOM-managed (`oauth2-resource-server` + Nimbus) | Spring Boot 4.0.10 ✅ |
+| Gemini REST API | Direct `RestClient` (`gemini-3.8-flash`) | Zero extra SDK dependencies ✅ |
+
+---
+
+## 13. Unresolved Decisions & Pending Verifications
+
+| Item | Status | Notes |
+|---|---|---|
+| Live Gemini API key & `gemini-3.8-flash` quota | Pending Day 3 | Verify live response & JSON schema support with user's API key |
+| Exact Springdoc 3.0.x patch | Verify on Day 1 build | `3.0.3` confirmed on Maven Central; confirm resolution with Boot `4.0.10` |
+| Primary key strategy | `CHAR(36)` UUID | Consistent across all entities and Flyway DDL |
