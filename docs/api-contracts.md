@@ -153,7 +153,7 @@
 **Validation:**
 - `title`: Required, 1–200 chars
 - `amount`: Required, `> 0`, max 2 decimal places (`@Digits(integer = 10, fraction = 2)`)
-- `category`: Required, valid enum value
+- `category`: Required, valid enum value (`FOOD`, `TRANSPORT`, `SHOPPING`, `BILLS`, `ENTERTAINMENT`, `HEALTH`, `EDUCATION`, `TRAVEL`, `OTHER`)
 - `expenseDate`: Required, valid date
 - `description`: Optional, max 500 chars
 

@@ -56,7 +56,7 @@ com.expensetracker.{servicename}/
 - **Security & JWT:** `spring-boot-starter-security` + `spring-boot-starter-oauth2-resource-server`.
 - **JSON (Jackson 3):** Use `tools.jackson.*` packages (`JsonMapper`), not `com.fasterxml.jackson.*`.
 - **Testing:** Use `spring-boot-starter-webmvc-test` (or `spring-boot-starter-test`) and `@MockitoBean` (replaces `@MockBean`).
-- **DI:** Constructor-based dependency injection only. No `@Autowired` on fields.
+- **DI:** Constructor-based dependency injection. When a component declares multiple constructors (e.g. for testing convenience), explicitly annotate the production constructor with `@Autowired` so Spring does not fall back to searching for a no-arg constructor.
 - **Entities ≠ DTOs:** Never expose JPA entities in API responses.
 
 ### 2.2 Controller Pattern
@@ -178,6 +178,7 @@ public List<BigDecimal> splitEquallyInPaise(BigDecimal totalAmount, int particip
 ## 6. Testing Standards
 
 - Naming: `methodName_scenario_expectedResult`
+- **Java 21 Mockito Agent:** Load Mockito agent explicitly in Surefire via `<argLine>-javaagent:"${org.mockito:mockito-core:jar}"</argLine>` (enclosed in double quotes to prevent path splitting on paths with spaces).
 - Critical unit test coverage:
   - Integer-paise equal splitting (including non-divisible amounts like `100.00 / 3`, `0.05 / 3`, `1000.00 / 7`)
   - Group balance calculation & zero-sum invariant

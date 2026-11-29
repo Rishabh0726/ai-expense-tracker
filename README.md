@@ -63,15 +63,15 @@ A backend-focused personal finance management platform built with Java microserv
 
 - [x] Project documentation and architecture design
 - [x] User registration and JWT authentication (User Service + API Gateway)
-- [ ] Personal expense CRUD with category/monthly filtering
+- [x] Personal expense CRUD with category/monthly filtering (Expense Service)
 - [ ] Monthly and category-wise analytics
 - [ ] AI-generated spending insights (Google Gemini)
 - [ ] Group expense splitting with exact paise allocation & balance calculation
 - [ ] Settlement suggestions
 - [ ] Budget management with threshold alerts
 - [x] Centralized API Gateway routing & reactive JWT security
-- [ ] Docker Compose deployment
-- [ ] Swagger API documentation
+- [x] Docker Compose deployment (MySQL, User Service, Expense Service, API Gateway)
+- [x] Swagger API documentation (Centralized Gateway Swagger UI)
 - [ ] Postman collection
 
 ## Services

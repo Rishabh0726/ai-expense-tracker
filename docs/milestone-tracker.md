@@ -50,11 +50,12 @@
 
 | ID | Task | Status | Acceptance Criteria | Verification |
 |---|---|---|---|---|
-| D2.1 | Expense entity + Flyway migration | ⏳ | `expenses` table (`DECIMAL(12,2)`, `CHAR(36)`) | Hibernate `validate` passes |
-| D2.2 | Expense CRUD + filtering | ⏳ | `userId` from JWT `sub`; `@Digits` <= 2 decimals; category/month filters | 201/200/204; 403 for non-owner |
-| D2.3 | Internal endpoints (`/internal/expenses/**`) | ⏳ | Requires valid user JWT + `X-Service-Token`; blocked at Gateway | 403 without valid `X-Service-Token` |
-| D2.4 | Post-commit budget evaluation call | ⏳ | Commits DB tx first, computes total, calls Alert Service with bounded timeout | Committed expense succeeds if Alert fails |
-| D2.5 | Unit tests for expense CRUD & auth | ⏳ | Ownership, validation, internal auth tests | `./mvnw test` passes |
+| D2.1 | Expense entity + Flyway migration | ✅ | `expenses` table (`DECIMAL(12,2)`, `CHAR(36)`, UUID PK, CHECK `amount > 0`) | `V1__create_expenses_table.sql` applied on `expenses_db` (`installed_rank=1`, `success=1`); Hibernate `validate` passed |
+| D2.2 | Expense CRUD + filtering | ✅ | 7 public REST endpoints (`/api/expenses/**`); `userId` from JWT `sub`; `@Digits(10,2)` precision; category/month filters | Verified via Gateway (`:8080`): 201 Created, 200 OK, 204 No Content; cross-user 404 ID-enumeration protected |
+| D2.3 | Internal endpoints (`/internal/expenses/**`) | ✅ | `GET /internal/expenses/user` & `GET /internal/expenses/category-total`; requires valid user JWT + constant-time `X-Service-Token` | Gateway rejects (403); direct network tests verify 403 on missing/invalid token, 401 on missing JWT, 403 on userId mismatch, 200 on valid credentials (exact 150.30 & 0.00 totals) |
+| D2.4 | Post-commit budget evaluation call | ✅ | Commits DB tx first, computes category total, calls Alert Service via bounded `RestClient`; alert failure does not fail expense | Verified post-commit architecture; integration defaulted to `ALERT_SERVICE_ENABLED=false` until Day 4 Alert Service |
+| D2.5 | Unit, security, and context tests | ✅ | Full CRUD, ownership isolation, financial precision, controller security, internal auth filter, constructor injection | 115 tests passed (0 failures, 0 errors, 10.9s duration); Mockito Java agent with quoted path; 42/42 live E2E checks passed |
+| D2.6 | API Gateway regression test suite | ✅ | Gateway routes `/api/expenses/**` and Swagger specs; excludes `/internal/**` | All 17 API Gateway automated tests rerun and passed by project owner in external PowerShell |
 
 ---
 
@@ -122,12 +123,25 @@
 | R2 | Misleading "fire-and-forget" wording for sync REST | Clarified as bounded synchronous REST with explicit error handling |
 | R3 | Group creator membership | Auto-add creator as first group member |
 
+### Day 2 Implementation Findings & Verified Patterns
+
+| ID | Finding | Resolution |
+|---|---|---|
+| D2-F1 | Mockito dynamic self-attachment on Java 21 blocked by Windows sandbox named-pipe boundaries | Configured `maven-dependency-plugin:properties` and Surefire `<argLine>-javaagent:"${org.mockito:mockito-core:jar}"</argLine>` with double quotes to support paths with spaces |
+| D2-F2 | Component constructor ambiguity when multiple constructors are declared (`AlertServiceClient`) | Spring Boot 4 requires explicit `@Autowired` on the target production constructor when multiple constructors exist; verified with regression tests |
+| D2-F3 | Alert Service dependency during Day 2 | Alert Service is scheduled for Day 4; Expense Service alert client is disabled by default via `ALERT_SERVICE_ENABLED=false` until Day 4 |
+| D2-F4 | Flyway MySQL 8.4 log warning | Flyway community edition emits a version compatibility warning for MySQL 8.4, but schema `V1__create_expenses_table.sql` executes and validates cleanly |
+| D2-F5 | ID enumeration protection vs cross-user denial | Querying `findByIdAndUserId(id, userId)` correctly returns `404 Not Found` for non-owners, preventing ID harvesting while enforcing resource isolation |
+
 ---
 
-## Pending Issues
+## Pending Issues & Deferred Verification
 
-| Issue | Impact | Resolution Plan |
+| Issue / Deferred Task | Status | Details & Requirements |
 |---|---|---|
-| Live Gemini API key & quota | Unverified at runtime | Verify `gemini-3.8-flash` live call on Day 3 |
-| Application context / integration tests | Pending business schemas & Flyway migrations | Add `@SpringBootTest` & unit tests per service starting Day 1B |
-| MySQL host port 3306 WinNAT binding | Loopback host port 3306 blocked by Windows excluded port range | MySQL runs cleanly on internal Docker network `mysql:3306` without host port exposure |
+| Live Gemini API key & quota | Pending Day 3 | Verify `gemini-3.8-flash` live call on Day 3 with user's configured API key |
+| Live Alert Service integration | Pending Day 4 | Expense Service alert integration disabled (`ALERT_SERVICE_ENABLED=false`) until Day 4 Alert Service implementation |
+| Database transaction rollback live test | Deferred to Day 4 | Must cover database-backed rollback verification for both Expense Service and Splitting Service. Requirements: isolated test database, force SQL execution with `saveAndFlush` (or equivalent), trigger an intentional failure after initial persistence, and assert rollback from a separate transaction |
+| Browser-based Swagger "Try it out" verification | Pending | Automated HTTP 200 and OpenAPI JSON specs verified via Gateway; manual interactive browser verification has not been explicitly confirmed by project owner |
+| Flyway MySQL 8.4 log warning | Documented | Flyway community edition emits a version compatibility warning for MySQL 8.4, but schema `V1__create_expenses_table.sql` executes and validates cleanly |
+| MySQL host port 3306 WinNAT binding | Documented | Loopback host port 3306 blocked by Windows excluded port range; MySQL runs cleanly on internal Docker network `mysql:3306` without host port exposure |

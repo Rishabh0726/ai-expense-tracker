@@ -1,5 +1,6 @@
 server:
   port: ${EXPENSE_SERVICE_PORT:8082}
+  forward-headers-strategy: framework
 
 spring:
   application:
@@ -13,6 +14,21 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+  flyway:
+    enabled: true
+
+jwt:
+  secret: ${JWT_SECRET}
+  issuer: ${JWT_ISSUER:ai-expense-tracker}
+  audience: ${JWT_AUDIENCE:ai-expense-tracker-api}
+
+internal:
+  service-secret: ${INTERNAL_SERVICE_SECRET}
+
+services:
+  alert-service:
+    url: ${ALERT_SERVICE_URL:http://alert-service:8085}
+    enabled: ${ALERT_SERVICE_ENABLED:false}
 
 management:
   endpoints:

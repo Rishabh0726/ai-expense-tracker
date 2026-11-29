@@ -61,6 +61,37 @@ services:
       retries: 10
       start_period: 30s
 
+  expense-service:
+    build:
+      context: ./expense-service
+      dockerfile: Dockerfile
+    container_name: expense-tracker-expense-service
+    restart: unless-stopped
+    environment:
+      EXPENSE_SERVICE_PORT: ${EXPENSE_SERVICE_PORT:-8082}
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      EXPENSE_DB_NAME: ${EXPENSE_DB_NAME:-expenses_db}
+      EXPENSE_DB_USERNAME: ${EXPENSE_DB_USERNAME:-expense_svc}
+      EXPENSE_DB_PASSWORD: ${EXPENSE_DB_PASSWORD:?EXPENSE_DB_PASSWORD must be set}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      JWT_ISSUER: ${JWT_ISSUER:-ai-expense-tracker}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-ai-expense-tracker-api}
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:?INTERNAL_SERVICE_SECRET must be set}
+      ALERT_SERVICE_URL: ${ALERT_SERVICE_URL:-http://alert-service:8085}
+      ALERT_SERVICE_ENABLED: ${ALERT_SERVICE_ENABLED:-false}
+    depends_on:
+      mysql:
+        condition: service_healthy
+    networks:
+      - expense-tracker-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8082/actuator/health | grep -q '\"UP\"' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
   api-gateway:
     build:
       context: ./api-gateway
@@ -81,6 +112,8 @@ services:
       JWT_AUDIENCE: ${JWT_AUDIENCE:-ai-expense-tracker-api}
     depends_on:
       user-service:
+        condition: service_healthy
+      expense-service:
         condition: service_healthy
     networks:
       - expense-tracker-network

@@ -228,10 +228,48 @@ Instead of adding an external AI SDK dependency (`com.google.genai:google-genai`
 
 ---
 
-## 13. Unresolved Decisions & Pending Verifications
+## 14. Testing & Build Runtime Conventions (Day 2 Learnings)
+
+### Decision: Explicit Mockito Java Agent Loading via Surefire
+On Java 21+, ByteBuddy/Mockito dynamic attachment at test runtime is restricted and triggers JVM warnings or permission errors on restricted platforms (e.g., Windows named-pipe restrictions). We configure Maven to resolve the dependency path at build time and attach the Java agent at JVM initialization:
+```xml
+<plugin>
+    <groupId>org.apache.maven.plugins</groupId>
+    <artifactId>maven-dependency-plugin</artifactId>
+    <executions>
+        <execution>
+            <goals>
+                <goal>properties</goal>
+            </goals>
+        </execution>
+    </executions>
+</plugin>
+<plugin>
+    <groupId>org.apache.maven.plugins</groupId>
+    <artifactId>maven-surefire-plugin</artifactId>
+    <configuration>
+        <argLine>-javaagent:"${org.mockito:mockito-core:jar}"</argLine>
+    </configuration>
+</plugin>
+```
+*Note:* The path must be enclosed in double quotes (`"${org.mockito:mockito-core:jar}"`) to prevent JVM argument splitting when the user home path contains spaces.
+
+### Decision: Spring Bean Constructor Selection
+When a Spring-managed bean declares multiple constructors (e.g. for testing convenience alongside production injection), Spring Boot 4 cannot infer which constructor to autowire and falls back to looking for a no-arg constructor. The production constructor receiving `@Value` or bean parameters must be explicitly annotated with `@Autowired`.
+
+### Decision: Staged Inter-Service Feature Flags
+Services that invoke downstream dependencies scheduled for future milestones must default integration flags to `false` (e.g. `ALERT_SERVICE_ENABLED=false` in Expense Service during Day 2/3) until the downstream service is implemented and healthy.
+
+---
+
+## 15. Unresolved Decisions & Pending Verifications
 
 | Item | Status | Notes |
 |---|---|---|
 | Live Gemini API key & `gemini-3.8-flash` quota | Pending Day 3 | Verify live response & JSON schema support with user's API key |
-| Exact Springdoc 3.0.x patch | Verify on Day 1 build | `3.0.3` confirmed on Maven Central; confirm resolution with Boot `4.0.10` |
-| Primary key strategy | `CHAR(36)` UUID | Consistent across all entities and Flyway DDL |
+| Live Expense-to-Alert Service integration | Pending Day 4 | Integration disabled (`ALERT_SERVICE_ENABLED=false`) until Alert Service implementation |
+| Database transaction rollback live integration test | Deferred to Day 4 | Must cover database-backed rollback verification for both Expense Service and Splitting Service using an isolated test DB, forced SQL flush (`saveAndFlush`), intentional failure, and cross-transaction verification |
+| Browser-based Swagger "Try it out" verification | Pending | HTTP endpoints and JSON specs verified; manual browser interaction not explicitly confirmed by project owner |
+| Flyway MySQL 8.4 log warning | Documented | Flyway logs community edition compatibility warning for MySQL 8.4, but schema executes and validates cleanly |
+| Exact Springdoc 3.0.x patch | Resolved | `3.0.3` confirmed compatible with Boot `4.0.10` in User Service, Expense Service, and Gateway |
+| Primary key strategy | Resolved | `CHAR(36)` UUID consistent across all entities and Flyway DDL |

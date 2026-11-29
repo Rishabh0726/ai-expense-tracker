@@ -46,6 +46,12 @@ spring:
                 - Path=/v3/api-docs/user-service
               filters:
                 - RewritePath=/v3/api-docs/user-service, /v3/api-docs
+            - id: expense-service-docs-route
+              uri: ${EXPENSE_SERVICE_URL:http://expense-service:8082}
+              predicates:
+                - Path=/v3/api-docs/expense-service
+              filters:
+                - RewritePath=/v3/api-docs/expense-service, /v3/api-docs
 
 jwt:
   secret: ${JWT_SECRET}
@@ -59,6 +65,8 @@ springdoc:
     urls:
       - name: User Service
         url: /v3/api-docs/user-service
+      - name: Expense Service
+        url: /v3/api-docs/expense-service
   api-docs:
     enabled: true
 
