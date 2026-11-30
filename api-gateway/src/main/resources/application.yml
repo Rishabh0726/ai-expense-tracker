@@ -24,6 +24,22 @@ spring:
               uri: ${EXPENSE_SERVICE_URL:http://expense-service:8082}
               predicates:
                 - Path=/api/expenses/**
+            - id: analytics-insights-post-route
+              uri: ${ANALYTICS_SERVICE_URL:http://analytics-service:8083}
+              predicates:
+                - Path=/api/analytics/insights
+                - Method=POST
+              metadata:
+                response-timeout: 60000
+                connect-timeout: 5000
+            - id: analytics-monthly-trends-route
+              uri: ${ANALYTICS_SERVICE_URL:http://analytics-service:8083}
+              predicates:
+                - Path=/api/analytics/monthly
+                - Method=GET
+              metadata:
+                response-timeout: 70000
+                connect-timeout: 5000
             - id: analytics-route
               uri: ${ANALYTICS_SERVICE_URL:http://analytics-service:8083}
               predicates:
@@ -52,6 +68,12 @@ spring:
                 - Path=/v3/api-docs/expense-service
               filters:
                 - RewritePath=/v3/api-docs/expense-service, /v3/api-docs
+            - id: analytics-service-docs-route
+              uri: ${ANALYTICS_SERVICE_URL:http://analytics-service:8083}
+              predicates:
+                - Path=/v3/api-docs/analytics-service
+              filters:
+                - RewritePath=/v3/api-docs/analytics-service, /v3/api-docs
 
 jwt:
   secret: ${JWT_SECRET}
@@ -67,6 +89,8 @@ springdoc:
         url: /v3/api-docs/user-service
       - name: Expense Service
         url: /v3/api-docs/expense-service
+      - name: Analytics Service
+        url: /v3/api-docs/analytics-service
   api-docs:
     enabled: true
 

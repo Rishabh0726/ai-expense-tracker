@@ -45,7 +45,7 @@ Before implementing any feature, read and understand these documents:
 | MySQL | 8.4 LTS | Docker image (`mysql:8.4`) + `com.mysql:mysql-connector-j` |
 | JWT / Security | Spring Security built-in | `NimbusJwtEncoder`, `NimbusJwtDecoder`, OAuth2 Resource Server |
 | Flyway | Managed by Spring Boot | `spring-boot-starter-flyway` + `flyway-mysql` |
-| Gemini API | Direct REST (`RestClient`) | Default model: `gemini-3.8-flash` (configurable) |
+| Gemini API | Direct REST (`RestClient`) | Default model: `gemini-3.5-flash-lite` (configurable; runtime upgrade from `gemini-3.8-flash` per Google recommendation) |
 | Maven | 3.9.9 | Via Maven Wrapper (`mvnw`) |
 
 Do not upgrade or change versions without updating `docs/technical-decisions.md`.

@@ -92,6 +92,43 @@ services:
       retries: 10
       start_period: 30s
 
+  analytics-service:
+    build:
+      context: ./analytics-service
+      dockerfile: Dockerfile
+    container_name: expense-tracker-analytics-service
+    restart: unless-stopped
+    environment:
+      ANALYTICS_SERVICE_PORT: ${ANALYTICS_SERVICE_PORT:-8083}
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      ANALYTICS_DB_NAME: ${ANALYTICS_DB_NAME:-analytics_db}
+      ANALYTICS_DB_USERNAME: ${ANALYTICS_DB_USERNAME:-analytics_svc}
+      ANALYTICS_DB_PASSWORD: ${ANALYTICS_DB_PASSWORD:?ANALYTICS_DB_PASSWORD must be set}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      JWT_ISSUER: ${JWT_ISSUER:-ai-expense-tracker}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-ai-expense-tracker-api}
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:?INTERNAL_SERVICE_SECRET must be set}
+      EXPENSE_SERVICE_URL: ${EXPENSE_SERVICE_URL:-http://expense-service:8082}
+      GEMINI_API_KEY: ${GEMINI_API_KEY:-}
+      GEMINI_MODEL: ${GEMINI_MODEL:-gemini-3.5-flash-lite}
+      GEMINI_API_URL: ${GEMINI_API_URL:-https://generativelanguage.googleapis.com}
+      GEMINI_CONNECT_TIMEOUT: ${GEMINI_CONNECT_TIMEOUT:-3s}
+      GEMINI_READ_TIMEOUT: ${GEMINI_READ_TIMEOUT:-40s}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      expense-service:
+        condition: service_healthy
+    networks:
+      - expense-tracker-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8083/actuator/health | grep -q '\"UP\"' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
   api-gateway:
     build:
       context: ./api-gateway
@@ -114,6 +151,8 @@ services:
       user-service:
         condition: service_healthy
       expense-service:
+        condition: service_healthy
+      analytics-service:
         condition: service_healthy
     networks:
       - expense-tracker-network

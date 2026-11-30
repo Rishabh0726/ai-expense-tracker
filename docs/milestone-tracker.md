@@ -65,12 +65,12 @@
 
 | ID | Task | Status | Acceptance Criteria | Verification |
 |---|---|---|---|---|
-| D3.1 | Analytics DB + Flyway | ⏳ | `ai_insights` table created | Hibernate `validate` passes |
-| D3.2 | Expense Service `RestClient` | ⏳ | Calls `/internal/expenses/user` with JWT + `X-Service-Token` & timeouts | Handles unavailability gracefully |
-| D3.3 | Deterministic metrics | ⏳ | Summary, monthly trends, category breakdown, top categories | Verified with known test data |
-| D3.4 | Gemini REST integration (`RestClient`) | ⏳ | Calls `gemini-3.8-flash` (configurable) with `x-goog-api-key` & JSON schema | Live API call verified (pending key/quota) |
-| D3.5 | Insight persistence & graceful fallback | ⏳ | `POST /insights` persists; `GET /insights` retrieves; `503` on failure | Normal analytics work when Gemini is down |
-| D3.6 | Unit tests for analytics & Gemini client | ⏳ | Math accuracy & error-handling tests (`@MockitoBean`) | `./mvnw test` passes |
+| D3.1 | Analytics DB + Flyway | ✅ | `ai_insights` table created (`id`, `user_id`, `month`, `insight_text`, `recommendations` JSON, `summary_data` JSON, `model`, `generated_at DATETIME(6)`) | `V1__create_ai_insights_table.sql` applied on `analytics_db` (`installed_rank=1`, `success=1`); Hibernate `validate` passed; native MySQL JSON `ARRAY` and `OBJECT` storage confirmed |
+| D3.2 | Expense Service `RestClient` | ✅ | Calls `/internal/expenses/user` with forwarded JWT + `X-Service-Token` & bounded timeouts (2s connect, 3s read) | Verified against mock and live containers; downstream failure returns sanitized HTTP 503; ownership and date validation enforced |
+| D3.3 | Deterministic metrics | ✅ | Summary (`/summary`), monthly trends (`/monthly`), category breakdown (`/categories`), top categories (`/top-categories`) | Verified mathematically using Java `BigDecimal`; exact sums, daily averages, previous month comparisons, and spending directions match synthetic fixtures |
+| D3.4 | Gemini REST integration (`RestClient`) | ✅ | Calls `gemini-3.5-flash-lite` with `x-goog-api-key`, structured JSON schema, 3s connect and 40s read timeouts | Verified via live single-generation call through Gateway (HTTP 201 Created, 2,891 ms latency, 3 actionable recommendations, valid schema); simulated upstream 404, 503, and socket timeouts handled gracefully |
+| D3.5 | Insight persistence & graceful fallback | ✅ | `POST /insights` persists immutable financial snapshot; `GET /insights` retrieves paginated history from local DB; `503` on provider error | MySQL persistence verified; temporary expense addition/deletion proved snapshot immutability; history accessible during Expense Service outage; normal analytics endpoints 100% operational |
+| D3.6 | Unit tests for analytics & Gemini client | ✅ | Math accuracy, error handling, security, and repository queries (`@MockitoBean`) | 130 Analytics automated tests passed (0 failures, 0 errors); 18 API Gateway tests passed (including dedicated route precedence and timeout verification) |
 
 ---
 
@@ -133,15 +133,26 @@
 | D2-F4 | Flyway MySQL 8.4 log warning | Flyway community edition emits a version compatibility warning for MySQL 8.4, but schema `V1__create_expenses_table.sql` executes and validates cleanly |
 | D2-F5 | ID enumeration protection vs cross-user denial | Querying `findByIdAndUserId(id, userId)` correctly returns `404 Not Found` for non-owners, preventing ID harvesting while enforcing resource isolation |
 
+### Day 3 Implementation Findings & Verified Patterns
+
+| ID | Finding | Resolution |
+|---|---|---|
+| D3-F1 | Gemini model switch & availability | `gemini-3.8-flash` encountered 503 high-demand and `gemini-2.5-flash-lite` was 404 for new users; switched to officially recommended `gemini-3.5-flash-lite` across all configs |
+| D3-F2 | Gateway & Gemini timeout alignment | Configured Gemini connect timeout (3s) and read timeout (40s); added dedicated Gateway routes: `analytics-insights-post-route` (60s response timeout) and `analytics-monthly-trends-route` (70s response timeout) placed before generic `analytics-route` |
+| D3-F3 | RestClient response extraction wrapping SocketTimeoutException | Spring 7.0.11 `HttpMessageConverterExtractor` wraps `SocketTimeoutException` inside `RestClientException: Error while extracting response`; reproduced in diagnostic tests and fixed by raising read timeout to 40s and classifying nested root causes |
+| D3-F4 | Sanitized snapshot deserialization error logging | Replaced raw exception message with safe exception simple class name in `AiInsightServiceImpl` to prevent any unintended data exposure while preserving `summaryData: null` fallback |
+| D3-F5 | GatewayRouteConfigurationTest reactive web context | Spring Cloud Gateway Server Webflux requires a reactive web application context (`RANDOM_PORT`) so `ServerProperties` bean is created for `httpClientSslConfigurer` |
+
 ---
 
 ## Pending Issues & Deferred Verification
 
 | Issue / Deferred Task | Status | Details & Requirements |
 |---|---|---|
-| Live Gemini API key & quota | Pending Day 3 | Verify `gemini-3.8-flash` live call on Day 3 with user's configured API key |
 | Live Alert Service integration | Pending Day 4 | Expense Service alert integration disabled (`ALERT_SERVICE_ENABLED=false`) until Day 4 Alert Service implementation |
 | Database transaction rollback live test | Deferred to Day 4 | Must cover database-backed rollback verification for both Expense Service and Splitting Service. Requirements: isolated test database, force SQL execution with `saveAndFlush` (or equivalent), trigger an intentional failure after initial persistence, and assert rollback from a separate transaction |
 | Browser-based Swagger "Try it out" verification | Pending | Automated HTTP 200 and OpenAPI JSON specs verified via Gateway; manual interactive browser verification has not been explicitly confirmed by project owner |
-| Flyway MySQL 8.4 log warning | Documented | Flyway community edition emits a version compatibility warning for MySQL 8.4, but schema `V1__create_expenses_table.sql` executes and validates cleanly |
+| Flyway MySQL 8.4 log warning | Documented | Flyway community edition emits a version compatibility warning for MySQL 8.4, but schemas execute and validate cleanly |
 | MySQL host port 3306 WinNAT binding | Documented | Loopback host port 3306 blocked by Windows excluded port range; MySQL runs cleanly on internal Docker network `mysql:3306` without host port exposure |
+| Retained disposable test accounts | Documented | Disposable test users (`user.a...` and `user.b...`) retained in `users_db` because no approved user deletion endpoint exists; all financial data wiped |
+| Sequential monthly trends scalability trade-off | Documented | `GET /api/analytics/monthly` executes up to 12 sequential internal REST calls; mitigated for MVP by dedicated 70s Gateway timeout |

@@ -1,18 +1,19 @@
 # Database Design — AI-Powered Expense Tracker
 
-> **Status:** PROPOSED — No databases created yet. Schemas will be implemented via Flyway migrations (`spring-boot-starter-flyway` + `flyway-mysql`) on MySQL 8.4 LTS.
+> **Status:** Days 1, 2, and 3 schemas implemented (`users_db`, `expenses_db`, `analytics_db`) via Flyway migrations (`spring-boot-starter-flyway` + `flyway-mysql`) on MySQL 8.4 LTS (running engine: 8.4.13, image `mysql:8.4`). Splitting and Alert database migrations scheduled for Day 4.
 
 ---
 
 ## 1. Design Principles
 
-- **Service isolation**: Each service owns exactly one database. No cross-database queries.
-- **UUID primary keys**: `CHAR(36)` across all tables and JPA entities (`@JdbcTypeCode(SqlTypes.CHAR)` or `String` UUID) for readability and cross-service referencing.
+- **Service isolation**: Each service owns exactly one database with dedicated restricted credentials. No cross-database queries or foreign keys.
+- **UUID primary keys**: `CHAR(36)` across all tables and JPA entities for readability and cross-service referencing.
 - **BigDecimal / DECIMAL(12,2)**: All monetary values. Never `DOUBLE` or `FLOAT`.
 - **Enum as STRING**: All enum columns stored as `VARCHAR` with application-level validation.
 - **UTC timestamps**: All `DATETIME` columns store UTC values.
 - **Foreign keys**: Only within a single service's database.
 - **Indexes**: On frequently queried ownership (`user_id`), date, and category fields.
+- **MySQL Versioning**: Runs MySQL 8.4.13 LTS under Docker tag `mysql:8.4` (floating minor-version tag tracking the stable 8.4 LTS branch). Authentication uses `caching_sha2_password`.
 
 ---
 
@@ -77,23 +78,30 @@
 
 #### Table: `ai_insights`
 
+Flyway Migration: `V1__create_ai_insights_table.sql`
+
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
-| id | CHAR(36) | PK | UUID |
-| user_id | CHAR(36) | NOT NULL | Owner |
-| insight_text | TEXT | NOT NULL | Gemini-generated content |
-| summary_data | JSON | | Aggregated financial summary sent to AI |
+| id | CHAR(36) | PK (`pk_ai_insights`) | UUID |
+| user_id | CHAR(36) | NOT NULL | Owner user ID |
 | month | VARCHAR(7) | NOT NULL | Format: `YYYY-MM` |
-| generated_at | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP | UTC |
+| insight_text | TEXT | NOT NULL | Gemini-generated analysis narrative |
+| recommendations | JSON | NOT NULL | Native MySQL JSON Array of 1 to 5 actionable budgeting suggestions |
+| summary_data | JSON | NOT NULL | Native MySQL JSON Object storing historical financial aggregates snapshot |
+| model | VARCHAR(100) | NOT NULL | Gemini model used (e.g. `gemini-3.5-flash-lite`) |
+| generated_at | DATETIME(6) | NOT NULL | UTC microsecond-precision timestamp |
 
 **Indexes:**
-- `idx_insights_user_id` — on `user_id`
-- `idx_insights_user_month` — on `(user_id, month)`
+- `idx_insights_user_generated` — on `(user_id, generated_at DESC, id DESC)`
+- `idx_insights_user_month_generated` — on `(user_id, month, generated_at DESC, id DESC)`
 
 **Notes:**
-- This table stores generated AI insights only, not expense data.
-- Expense data is fetched on-demand from Expense Service via REST.
-- `summary_data` stores the aggregated input sent to Gemini for auditability.
+- This table stores generated AI insights and immutable historical financial snapshots only, not raw expense data.
+- Expense data is fetched on-demand from Expense Service via internal REST call (`/internal/expenses/user`).
+- `summary_data` stores the exact deterministic input snapshot sent to Gemini. Subsequent additions or deletions of expenses for that month do not alter the stored snapshot (immutable audit history).
+- `recommendations` are persisted as a native MySQL JSON array and mapped to Java `List<String>`.
+- Native MySQL `JSON_TYPE` confirmed as `ARRAY` for recommendations and `OBJECT` for summary_data.
+- Multi-column descending composite indexes match the pagination and sorting patterns (`generated_at DESC, id DESC`).
 
 ---
 

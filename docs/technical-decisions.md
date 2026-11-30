@@ -94,17 +94,18 @@ In Spring Cloud 2025.1, the legacy `spring-cloud-starter-gateway` artifact was r
 
 ## 5. MySQL 8.4 LTS
 
-### Decision: MySQL 8.4 LTS (Docker image: `mysql:8.4`)
+### Decision: MySQL 8.4 LTS (Docker image: `mysql:8.4`, Engine: 8.4.13)
 
 | Criteria | Decision |
 |---|---|
-| Docker image | `mysql:8.4` |
+| Docker image | `mysql:8.4` (pulls stable MySQL 8.4 LTS maintenance series; currently 8.4.13) |
+| Actual running engine | MySQL 8.4.13 LTS |
 | JDBC driver | `com.mysql:mysql-connector-j` (BOM-managed, 8.4+) |
 | Driver class | `com.mysql.cj.jdbc.Driver` |
 | Auth plugin | `caching_sha2_password` (default in 8.4; `mysql_native_password` disabled) |
 | Character set | `utf8mb4` / `utf8mb4_unicode_ci` |
 
-**Compatibility Note:** MySQL 8.4 LTS disables `mysql_native_password` by default. Database init scripts must create users compatible with `caching_sha2_password`, and `mysql-connector-j` 8.4+ (managed by Spring Boot 4 BOM) supports it natively. Flyway 10.15+/11+ (managed by Spring Boot 4 BOM) natively supports MySQL 8.4.
+**Compatibility & Patch Note:** MySQL 8.4 LTS disables `mysql_native_password` by default. Database init scripts create users compatible with `caching_sha2_password`, and `mysql-connector-j` 8.4+ (managed by Spring Boot 4 BOM) supports it natively. The Docker image tag `mysql:8.4` represents a floating minor-version tag that resolved to patch release 8.4.13 in our runtime environment. In accordance with architecture guidelines, the image tag is kept at `mysql:8.4` without artificial database recreation.
 
 **Reference:** [MySQL 8.4 Reference Manual](https://dev.mysql.com/doc/refman/8.4/en/)
 
@@ -154,7 +155,7 @@ Instead of adding third-party `io.jsonwebtoken` (JJWT) dependencies and custom J
 
 ## 8. Google Gemini API Integration
 
-### Decision: Direct REST API Integration via Spring `RestClient`
+### Decision: Direct REST API Integration via Spring `RestClient` with `gemini-3.5-flash-lite`
 
 Instead of adding an external AI SDK dependency (`com.google.genai:google-genai`), Analytics Service calls the Gemini REST API directly using Spring's `RestClient`:
 
@@ -163,17 +164,19 @@ Instead of adding an external AI SDK dependency (`com.google.genai:google-genai`
 | HTTP Client | Spring `RestClient` (configured with explicit connect & read timeouts) |
 | Endpoint | `https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent` |
 | Authentication | `x-goog-api-key` HTTP header (never logged or placed in URL query strings) |
-| Default Model | `gemini-3.8-flash` (configurable via `GEMINI_MODEL` env var; `gemini-2.0-flash` removed as retired) |
+| Default Model | `gemini-3.5-flash-lite` (officially recommended by Google; updated from baseline `gemini-3.8-flash` due to provider availability and recommendation) |
 | Structured Output | `generationConfig.responseMimeType = "application/json"` + `responseJsonSchema` |
-| Timeouts | Connect: 5s, Read: 20s |
+| Timeouts (Client) | Connect: 3s, Read: 40s (configurable via `GEMINI_CONNECT_TIMEOUT`, `GEMINI_READ_TIMEOUT`) |
+| Timeouts (Gateway) | POST insight route: 60s (`analytics-insights-post-route`), GET monthly trends: 70s (`analytics-monthly-trends-route`), Global: 15s |
 | Failure Handling | Handles HTTP 4xx/5xx, quota exhaustion (429), model unavailability (404/503), timeouts, and malformed JSON; never fabricates AI output |
 
 **Insight Generation & Retrieval Strategy:**
-- `POST /api/analytics/insights`: Deterministically calculates spending summary, calls Gemini REST API, validates JSON response, persists in `analytics_db`, returns `201 Created` (or `503 Service Unavailable` if Gemini fails).
-- `GET /api/analytics/insights`: Retrieves previously persisted insights from `analytics_db` (`200 OK`).
+- `POST /api/analytics/insights`: Deterministically calculates spending summary, calls Gemini REST API, validates JSON response, persists in `analytics_db`, returns `201 Created` (or sanitized `503 Service Unavailable` if Gemini fails). If the month has zero recorded expenses, returns `422 Unprocessable Entity`.
+- `GET /api/analytics/insights`: Retrieves previously persisted insights from `analytics_db` (`200 OK`) with offset pagination.
 - Normal analytics endpoints (`/summary`, `/monthly`, `/categories`, `/top-categories`) remain 100% functional when Gemini is unavailable.
+- Persisted snapshots are immutable: subsequent additions or deletions of expenses do not retroactively alter the historical financial snapshot stored inside the insight.
 
-**Pending Runtime Verification:** Actual API-key access, quota availability, and live `gemini-3.8-flash` invocation will be verified during Day 3.
+**Runtime Verification Status:** Fully verified during Day 3. Exactly one live generation request was dispatched through the API Gateway, returning `201 Created` with 2,891 ms latency, exactly 3 actionable recommendations, and valid MySQL native JSON array (`recommendations`) and JSON object (`summary_data`) storage.
 
 **Reference:** [Google AI Gemini API Models & Structured Outputs](https://ai.google.dev/gemini-api/docs/models)
 

@@ -1,5 +1,6 @@
 server:
   port: ${ANALYTICS_SERVICE_PORT:8083}
+  forward-headers-strategy: framework
 
 spring:
   application:
@@ -13,9 +14,42 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+  flyway:
+    enabled: true
+
+jwt:
+  secret: ${JWT_SECRET}
+  issuer: ${JWT_ISSUER:ai-expense-tracker}
+  audience: ${JWT_AUDIENCE:ai-expense-tracker-api}
+
+internal:
+  service-secret: ${INTERNAL_SERVICE_SECRET:}
+
+services:
+  expense-service:
+    url: ${EXPENSE_SERVICE_URL:http://expense-service:8082}
+    connect-timeout: 2s
+    read-timeout: 3s
+
+gemini:
+  api-url: ${GEMINI_API_URL:https://generativelanguage.googleapis.com}
+  model: ${GEMINI_MODEL:gemini-3.5-flash-lite}
+  api-key: ${GEMINI_API_KEY:}
+  connect-timeout: ${GEMINI_CONNECT_TIMEOUT:3s}
+  read-timeout: ${GEMINI_READ_TIMEOUT:40s}
 
 management:
   endpoints:
     web:
       exposure:
         include: health
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true

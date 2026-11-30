@@ -252,25 +252,42 @@ Wait — Analytics Service needs to read the authenticated user's expenses using
 
 ## 4. Analytics Service Endpoints
 
+All Analytics Service endpoints are user-authenticated and read user identity strictly from the verified JWT `sub` claim. Internal service calls to Expense Service forward the Bearer token and supply `X-Service-Token`.
+
 ### 4.1 GET /api/analytics/summary
 
 **Auth:** Bearer JWT
 
-**Query params:** `month` (optional, `YYYY-MM`, defaults to current month)
+**Query params:** `month` (optional, `YYYY-MM`, defaults to current calendar month; must not be in the future)
 
 **Response (200 OK):**
 ```json
 {
   "month": "2026-11",
-  "totalExpenses": 15000.00,
-  "transactionCount": 23,
-  "averageDailySpending": 500.00,
+  "currency": "INR",
+  "totalExpenses": 10000.00,
+  "transactionCount": 6,
+  "averageDailySpending": 333.33,
   "topCategory": "FOOD",
-  "topCategoryAmount": 5000.00
+  "topCategoryAmount": 4000.00,
+  "isIncompleteMonth": true,
+  "previousMonthComparison": {
+    "previousMonth": "2026-10",
+    "previousMonthTotal": 8000.00,
+    "difference": 2000.00,
+    "percentageChange": 25.00,
+    "spendingDirection": "INCREASED"
+  }
 }
 ```
 
-> **Average Daily Spending Definition:** `totalExpenses / daysInMonth` (or days elapsed if current month; documented consistently in service implementation).
+> **Average Daily Spending Definition:** `totalExpenses / daysInMonth` (or elapsed days if incomplete current month; rounded `HALF_UP` to 2 decimal places).
+> **Comparison Behavior:** Current incomplete month is compared directly against the complete prior calendar month without artificial normalization, and `isIncompleteMonth` is flagged as `true`.
+
+**Errors:**
+- `400 Bad Request`: Invalid `month` format or future month requested.
+- `401 Unauthorized`: Missing or invalid JWT.
+- `503 Service Unavailable`: Downstream Expense Service unreachable or network timeout.
 
 ---
 
@@ -278,9 +295,35 @@ Wait — Analytics Service needs to read the authenticated user's expenses using
 
 **Auth:** Bearer JWT
 
-**Query params:** `months` (optional, default `6`, max `12`)
+**Query params:** `months` (optional integer, default `6`, min `1`, max `12`)
 
-**Response (200 OK):** Monthly spending totals and counts.
+**Gateway Timeout:** 70,000 ms (`analytics-monthly-trends-route`)
+
+**Response (200 OK):**
+```json
+[
+  {
+    "month": "2026-09",
+    "totalExpenses": 2000.00,
+    "transactionCount": 2
+  },
+  {
+    "month": "2026-10",
+    "totalExpenses": 8000.00,
+    "transactionCount": 2
+  },
+  {
+    "month": "2026-11",
+    "totalExpenses": 10000.00,
+    "transactionCount": 6
+  }
+]
+```
+
+**Errors:**
+- `400 Bad Request`: `months` outside 1–12 or non-integer.
+- `401 Unauthorized`: Missing or invalid JWT.
+- `503 Service Unavailable`: Downstream failure (atomic; returns failure without partial results).
 
 ---
 
@@ -288,9 +331,50 @@ Wait — Analytics Service needs to read the authenticated user's expenses using
 
 **Auth:** Bearer JWT
 
-**Query params:** `month` (optional, `YYYY-MM`)
+**Query params:** `month` (optional, `YYYY-MM`, defaults to current calendar month; must not be in the future)
 
-**Response (200 OK):** Category breakdown with totals, percentages, and counts.
+**Response (200 OK):**
+```json
+[
+  {
+    "category": "FOOD",
+    "totalAmount": 4000.00,
+    "transactionCount": 2,
+    "percentage": 40.00
+  },
+  {
+    "category": "SHOPPING",
+    "totalAmount": 2500.00,
+    "transactionCount": 1,
+    "percentage": 25.00
+  },
+  {
+    "category": "BILLS",
+    "totalAmount": 2000.00,
+    "transactionCount": 1,
+    "percentage": 20.00
+  },
+  {
+    "category": "TRANSPORT",
+    "totalAmount": 1000.00,
+    "transactionCount": 1,
+    "percentage": 10.00
+  },
+  {
+    "category": "OTHER",
+    "totalAmount": 500.00,
+    "transactionCount": 1,
+    "percentage": 5.00
+  }
+]
+```
+
+> **Percentage Note:** Each category percentage is rounded independently to 2 decimal places (`HALF_UP`). Minor rounding discrepancies (e.g. 99.99% or 100.01%) are expected behavior of independent rounding.
+
+**Errors:**
+- `400 Bad Request`: Invalid `month` format or future month requested.
+- `401 Unauthorized`: Missing or invalid JWT.
+- `503 Service Unavailable`: Downstream Expense Service error.
 
 ---
 
@@ -298,9 +382,17 @@ Wait — Analytics Service needs to read the authenticated user's expenses using
 
 **Auth:** Bearer JWT
 
-**Query params:** `month` (optional), `limit` (optional, default `5`)
+**Query params:**
+- `month` (optional, `YYYY-MM`, defaults to current month; must not be in the future)
+- `limit` (optional integer, default `5`, min `1`, max `20`)
 
-**Response (200 OK):** Top spending categories sorted descending.
+**Response (200 OK):**
+List of `CategoryBreakdownResponse` sorted descending by `totalAmount`, limited to the requested `limit`.
+
+**Errors:**
+- `400 Bad Request`: Invalid `month` format, future month, or `limit` outside 1–20.
+- `401 Unauthorized`: Missing or invalid JWT.
+- `503 Service Unavailable`: Downstream Expense Service error.
 
 ---
 
@@ -308,7 +400,9 @@ Wait — Analytics Service needs to read the authenticated user's expenses using
 
 **Auth:** Bearer JWT
 
-**Purpose:** Generate and persist new AI insights for the specified month using the Gemini REST API (`gemini-3.8-flash` default).
+**Gateway Timeout:** 60,000 ms (`analytics-insights-post-route`)
+
+**Purpose:** Deterministically compiles user aggregates, invokes Google Gemini REST API (`gemini-3.5-flash-lite`), validates structured output, persists the record with an immutable financial snapshot, and returns the generated insight.
 
 **Request:**
 ```json
@@ -320,24 +414,101 @@ Wait — Analytics Service needs to read the authenticated user's expenses using
 **Response (201 Created):**
 ```json
 {
-  "id": "770e8400-e29b-41d4-a716-446655440002",
+  "id": "7e867a43-9baa-4015-bf8b-c3c502cbc67c",
   "month": "2026-11",
-  "insightText": "Your food spending accounts for 33% of your November spending...",
-  "generatedAt": "2026-11-28T10:00:00"
+  "insightText": "For the incomplete month of November 2026, total expenses reached 10000.00 INR across 6 transactions, representing a 25.00 percent increase compared to the previous month's total of 8000.00 INR...",
+  "recommendations": [
+    "Monitor FOOD spending closely since it represents the largest share of your expenses at 40.00 percent.",
+    "Review SHOPPING expenses, which currently stand at 2500.00 INR, to identify potential areas for reduction.",
+    "Track daily spending, which currently averages 333.33 INR, to stay within your overall budget for the remainder of the month."
+  ],
+  "model": "gemini-3.5-flash-lite",
+  "summaryData": {
+    "month": "2026-11",
+    "currency": "INR",
+    "totalExpenses": 10000.00,
+    "transactionCount": 6,
+    "averageDailySpending": 333.33,
+    "topCategory": "FOOD",
+    "topCategoryAmount": 4000.00,
+    "previousMonth": "2026-10",
+    "previousMonthTotal": 8000.00,
+    "difference": 2000.00,
+    "percentageChange": 25.00,
+    "spendingDirection": "INCREASED",
+    "isIncompleteMonth": true,
+    "categoryBreakdown": [
+      {
+        "category": "FOOD",
+        "totalAmount": 4000.00,
+        "percentage": 40.00,
+        "transactionCount": 2
+      }
+    ]
+  },
+  "generatedAt": "2026-11-30T16:39:14.407836"
 }
 ```
 
-**Errors:** `503` Gemini API unavailable, quota exhausted, or invalid AI response (normal analytics endpoints remain operational).
+**Errors:**
+- `400 Bad Request`: Invalid or future `month`.
+- `401 Unauthorized`: Missing or invalid JWT.
+- `422 Unprocessable Entity`: No expenses recorded for the requested month.
+- `503 Service Unavailable`: Upstream Gemini API unavailable, quota exceeded, invalid AI response envelope, or network timeout.
 
 ---
 
-### 4.6 GET /api/analytics/insights
+### 4.6 GET /api/analytics/insights (Paginated Insight History)
 
 **Auth:** Bearer JWT
 
-**Query params:** `month` (optional, `YYYY-MM`)
+**Purpose:** Retrieves paginated insight history and historical financial snapshots for the authenticated user, sorted descending by generation timestamp (`generated_at DESC, id DESC`). Reads strictly from local `analytics_db` and does not call Gemini or Expense Service.
 
-**Response (200 OK):** List of previously persisted insights for the user.
+**Query params:**
+- `month` (optional, `YYYY-MM` filter; must not be in the future)
+- `page` (optional integer, zero-indexed, default `0`, min `0`)
+- `size` (optional integer, default `10`, min `1`, max `100`)
+
+**Response (200 OK):**
+```json
+{
+  "content": [
+    {
+      "id": "7e867a43-9baa-4015-bf8b-c3c502cbc67c",
+      "month": "2026-11",
+      "insightText": "For the incomplete month of November 2026...",
+      "recommendations": [
+        "Monitor FOOD spending closely..."
+      ],
+      "model": "gemini-3.5-flash-lite",
+      "summaryData": {
+        "month": "2026-11",
+        "currency": "INR",
+        "totalExpenses": 10000.00,
+        "transactionCount": 6,
+        "averageDailySpending": 333.33,
+        "topCategory": "FOOD",
+        "topCategoryAmount": 4000.00,
+        "previousMonth": "2026-10",
+        "previousMonthTotal": 8000.00,
+        "difference": 2000.00,
+        "percentageChange": 25.00,
+        "spendingDirection": "INCREASED",
+        "isIncompleteMonth": true,
+        "categoryBreakdown": [...]
+      },
+      "generatedAt": "2026-11-30T16:39:14.407836"
+    }
+  ],
+  "totalElements": 1,
+  "totalPages": 1,
+  "currentPage": 0
+}
+```
+
+**Errors:**
+- `400 Bad Request`: Invalid `month`, negative `page`, or `size` outside 1–100.
+- `401 Unauthorized`: Missing or invalid JWT.
 
 ---
 
