@@ -74,6 +74,18 @@ spring:
                 - Path=/v3/api-docs/analytics-service
               filters:
                 - RewritePath=/v3/api-docs/analytics-service, /v3/api-docs
+            - id: splitting-service-docs-route
+              uri: ${SPLITTING_SERVICE_URL:http://splitting-service:8084}
+              predicates:
+                - Path=/v3/api-docs/splitting-service
+              filters:
+                - RewritePath=/v3/api-docs/splitting-service, /v3/api-docs
+            - id: alert-service-docs-route
+              uri: ${ALERT_SERVICE_URL:http://alert-service:8085}
+              predicates:
+                - Path=/v3/api-docs/alert-service
+              filters:
+                - RewritePath=/v3/api-docs/alert-service, /v3/api-docs
 
 jwt:
   secret: ${JWT_SECRET}
@@ -91,6 +103,10 @@ springdoc:
         url: /v3/api-docs/expense-service
       - name: Analytics Service
         url: /v3/api-docs/analytics-service
+      - name: Splitting Service
+        url: /v3/api-docs/splitting-service
+      - name: Alert Service
+        url: /v3/api-docs/alert-service
   api-docs:
     enabled: true
 

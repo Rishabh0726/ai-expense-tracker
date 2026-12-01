@@ -13,9 +13,37 @@ spring:
     hibernate:
       ddl-auto: validate
     open-in-view: false
+    properties:
+      hibernate:
+        jdbc:
+          time_zone: UTC
+        type:
+          java_time_use_direct_jdbc: true
+
+jwt:
+  secret: ${JWT_SECRET}
+  issuer: ${JWT_ISSUER:ai-expense-tracker}
+  audience: ${JWT_AUDIENCE:ai-expense-tracker-api}
+
+internal:
+  service-secret: ${INTERNAL_SERVICE_SECRET}
+
+services:
+  expense-service:
+    url: ${EXPENSE_SERVICE_URL:http://expense-service:8082}
+    connect-timeout: ${EXPENSE_SERVICE_CONNECT_TIMEOUT:2s}
+    read-timeout: ${EXPENSE_SERVICE_READ_TIMEOUT:3s}
 
 management:
   endpoints:
     web:
       exposure:
         include: health
+
+springdoc:
+  swagger-ui:
+    enabled: true
+    path: /swagger-ui.html
+  api-docs:
+    enabled: true
+    path: /v3/api-docs

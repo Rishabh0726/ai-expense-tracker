@@ -1,6 +1,6 @@
 # Development Guidelines — AI-Powered Expense Tracker
 
-> **Status:** Revised in Phase 0.1 for Spring Boot 4.0.10, Spring Cloud 2025.1.5, Spring Security Nimbus JWT, and exact paise allocation.
+> **Status:** Aligned with Days 1–4 implementation (Spring Boot 4.0.10, Spring Cloud 2025.1.5, Hibernate 7.2 UTC direct JDBC binding, Nimbus JWT, exact paise allocation, and opt-in real-MySQL rollback testing).
 
 ---
 
@@ -170,15 +170,20 @@ public List<BigDecimal> splitEquallyInPaise(BigDecimal totalAmount, int particip
 
 ### 5.2 Bounded Synchronous REST Clients
 
-- Configure `RestClient` with explicit connect/read timeouts (e.g., 2s–5s connect, 3s–10s read for internal services; 5s connect, 20s read for Gemini REST API).
-- **Expense CUD → Alert Service:** Commit the expense DB transaction first, compute the committed total, then call `POST /internal/alerts/evaluate`. Catch `RestClientException` and log explicitly so committed expenses never fail due to Alert Service errors. Do not describe this synchronous call as asynchronous.
+- Configure `RestClient` with explicit connect/read timeouts (`2s` connect / `3s` read for internal service-to-service clients; `3s` connect / `40s` read for Gemini REST API).
+- **Expense CUD → Alert Service:** Commit the expense DB transaction first, compute the committed total, then call `POST /internal/alerts/evaluate`. Catch `RestClientException` / runtime failures explicitly and log without secrets so committed expenses never fail due to Alert Service errors; missed updates reconcile during `GET /api/budgets`. Do not describe this synchronous call as asynchronous.
 
 ---
 
-## 6. Testing Standards
+## 6. Testing & UTC Persistence Standards
 
 - Naming: `methodName_scenario_expectedResult`
 - **Java 21 Mockito Agent:** Load Mockito agent explicitly in Surefire via `<argLine>-javaagent:"${org.mockito:mockito-core:jar}"</argLine>` (enclosed in double quotes to prevent path splitting on paths with spaces).
+- **Hibernate UTC Persistence:** Every database-backed service must configure both `spring.jpa.properties.hibernate.jdbc.time_zone: UTC` and `spring.jpa.properties.hibernate.type.java_time_use_direct_jdbc: true` alongside `serverTimezone=UTC` so `LocalDateTime` persists in UTC even on non-UTC JVMs.
+- **Opt-In Real-MySQL Rollback Tests (`-Pmysql-rollback`):**
+  - Tag real-MySQL integration tests with `@Tag("mysql-rollback")` and exclude them by default (`<surefire.excludedGroups>mysql-rollback</surefire.excludedGroups>`) so normal `.\mvnw.cmd test` stays database-free (536 unit/slice/context tests).
+  - Never annotate rollback `@Test` methods with `@Transactional`; use `TransactionTemplate` + `EntityManager.flush()` + intentional unchecked exception + independent post-transaction SQL/JDBC 4.2 assertions (`DATE_FORMAT` and `ResultSet.getObject(..., LocalDateTime.class)`), paired with commit-control tests and exact-ID cleanup.
+  - Enforce pre-DataSource/pre-Flyway `ApplicationContextInitializer` guards and runtime `SELECT DATABASE()` checks pinning tests strictly to the ephemeral `127.0.0.1:3308` `--tmpfs` test schemas (`expenses_rollback_test`, `splitting_rollback_test`, `alerts_rollback_test`).
 - Critical unit test coverage:
   - Integer-paise equal splitting (including non-divisible amounts like `100.00 / 3`, `0.05 / 3`, `1000.00 / 7`)
   - Group balance calculation & zero-sum invariant

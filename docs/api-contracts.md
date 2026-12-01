@@ -1,6 +1,6 @@
 # API Contracts — AI-Powered Expense Tracker
 
-> **Status:** PROPOSED — No endpoints implemented yet. All public paths are accessed through the API Gateway at `:8080`. Internal endpoints (`/internal/**`) are never exposed via the Gateway.
+> **Status:** Days 1–4 implemented across all six applications. All public paths are accessed through the API Gateway at `:8080`. Internal endpoints (`/internal/**`) are never exposed via the Gateway.
 
 ---
 
@@ -194,7 +194,7 @@
 
 **Response (200 OK):** Single expense object.
 
-**Errors:** `403` Expense belongs to another user | `404` Expense not found
+**Errors:** `404` Expense not found or belongs to another user (ID enumeration protection)
 
 ---
 
@@ -208,7 +208,7 @@
 
 **Post-commit behavior:** Evaluates all affected `(category, month)` scopes (both old and new if category or month changed) via `POST /internal/alerts/evaluate`.
 
-**Errors:** `400` Validation failure | `403` Not the owner | `404` Not found
+**Errors:** `400` Validation failure | `404` Not found or belongs to another user
 
 ---
 
@@ -220,7 +220,7 @@
 
 **Post-commit behavior:** Re-evaluates the affected `(category, month)` scope via `POST /internal/alerts/evaluate`.
 
-**Errors:** `403` Not the owner | `404` Not found
+**Errors:** `404` Not found or belongs to another user
 
 ---
 
@@ -240,13 +240,7 @@
 
 **Response (200 OK):** List of expenses for the specified month.
 
----
-
-### 3.8 GET /api/expenses/internal-summary (User-Authorized Read for Analytics)
-
-Wait — Analytics Service needs to read the authenticated user's expenses using their forwarded Bearer JWT (`Authorization: Bearer <token>`).
-- **Endpoint:** `GET /internal/expenses/user` (no `{userId}` path param needed — user identity comes strictly from the validated JWT `sub`!)
-- Let's define all internal endpoints cleanly in **Section 7 (Internal Service APIs)**.
+> Internal expense endpoints (`/internal/expenses/user` and `/internal/expenses/category-total`) are documented in **Section 7**.
 
 ---
 
@@ -384,13 +378,13 @@ All Analytics Service endpoints are user-authenticated and read user identity st
 
 **Query params:**
 - `month` (optional, `YYYY-MM`, defaults to current month; must not be in the future)
-- `limit` (optional integer, default `5`, min `1`, max `20`)
+- `limit` (optional integer, default `5`, min `1`, max `10`)
 
 **Response (200 OK):**
 List of `CategoryBreakdownResponse` sorted descending by `totalAmount`, limited to the requested `limit`.
 
 **Errors:**
-- `400 Bad Request`: Invalid `month` format, future month, or `limit` outside 1–20.
+- `400 Bad Request`: Invalid `month` format, future month, or `limit` outside 1–10.
 - `401 Unauthorized`: Missing or invalid JWT.
 - `503 Service Unavailable`: Downstream Expense Service error.
 
@@ -550,9 +544,9 @@ List of `CategoryBreakdownResponse` sorted descending by `totalAmount`, limited 
 
 **Validation:** User must exist (validated via `GET /api/users/{id}` with forwarded Bearer JWT) and not already be a member.
 
-**Response (200 OK):** Updated group with member list.
+**Response (201 Created):** Updated group with member list.
 
-**Errors:** `400` Already a member | `403` Not the group creator | `404` User or group not found
+**Errors:** `400` Invalid request | `403` Not the group creator | `404` User or group not found | `409` User is already a member of this group
 
 ---
 
@@ -728,13 +722,13 @@ All `/internal/**` endpoints live outside public Gateway route namespaces and ar
 ```
 
 **Behavior:**
-1. Find matching budget for `(userId, category, month)`. If none, return `204 No Content`.
-2. If `budget.lastEvaluatedAt != null && evaluatedAt.isBefore(budget.lastEvaluatedAt)`, ignore stale request and return `200 OK`.
-3. Update `budget.lastEvaluatedAt = evaluatedAt`.
+1. Acquire pessimistic row lock (`SELECT ... FOR UPDATE`) on the matching budget for `(userId, category, month)`. If none, return `200 OK` (harmless no-op).
+2. If `budget.lastEvaluatedAt != null && !evaluatedAt.isAfter(budget.lastEvaluatedAt)` (older or equal microsecond snapshot), ignore stale/duplicate request and return `200 OK`.
+3. Update `budget.lastEvaluatedAt = evaluatedAt` and `budget.lastEvaluatedTotal = committedTotal`.
 4. Evaluate `committedTotal` against 50%, 80%, 100% thresholds (idempotent, monotonic; `uk_alerts_budget_type` prevents duplicate alerts).
 5. Does **not** call back into Expense Service.
 
-**Response:** `200 OK` or `204 No Content`
+**Response:** `200 OK` (empty body)
 
 ---
 
@@ -797,7 +791,7 @@ sequenceDiagram
 
     Note over ES,ALS: Expense CUD (after DB commit, bounded sync REST)
     ES->>ALS: POST /internal/alerts/evaluate (X-Service-Token + committedTotal)
-    ALS-->>ES: 200 OK / 204 No Content (no callback to ES)
+    ALS-->>ES: 200 OK (no callback to ES)
 
     Note over ALS,ES: Budget CUD / Reconciliation (user-initiated)
     ALS->>ES: GET /internal/expenses/category-total (Bearer JWT + X-Service-Token)

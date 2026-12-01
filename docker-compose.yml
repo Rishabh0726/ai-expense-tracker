@@ -79,7 +79,7 @@ services:
       JWT_AUDIENCE: ${JWT_AUDIENCE:-ai-expense-tracker-api}
       INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:?INTERNAL_SERVICE_SECRET must be set}
       ALERT_SERVICE_URL: ${ALERT_SERVICE_URL:-http://alert-service:8085}
-      ALERT_SERVICE_ENABLED: ${ALERT_SERVICE_ENABLED:-false}
+      ALERT_SERVICE_ENABLED: ${ALERT_SERVICE_ENABLED:-true}
     depends_on:
       mysql:
         condition: service_healthy
@@ -129,6 +129,73 @@ services:
       retries: 10
       start_period: 30s
 
+  splitting-service:
+    build:
+      context: ./splitting-service
+      dockerfile: Dockerfile
+    container_name: expense-tracker-splitting-service
+    restart: unless-stopped
+    environment:
+      SPLITTING_SERVICE_PORT: ${SPLITTING_SERVICE_PORT:-8084}
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      SPLITTING_DB_NAME: ${SPLITTING_DB_NAME:-splitting_db}
+      SPLITTING_DB_USERNAME: ${SPLITTING_DB_USERNAME:-splitting_svc}
+      SPLITTING_DB_PASSWORD: ${SPLITTING_DB_PASSWORD:?SPLITTING_DB_PASSWORD must be set}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      JWT_ISSUER: ${JWT_ISSUER:-ai-expense-tracker}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-ai-expense-tracker-api}
+      USER_SERVICE_URL: ${USER_SERVICE_URL:-http://user-service:8081}
+      USER_SERVICE_CONNECT_TIMEOUT: ${USER_SERVICE_CONNECT_TIMEOUT:-2s}
+      USER_SERVICE_READ_TIMEOUT: ${USER_SERVICE_READ_TIMEOUT:-3s}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      user-service:
+        condition: service_healthy
+    networks:
+      - expense-tracker-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8084/actuator/health | grep -q '\"UP\"' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
+  alert-service:
+    build:
+      context: ./alert-service
+      dockerfile: Dockerfile
+    container_name: expense-tracker-alert-service
+    restart: unless-stopped
+    environment:
+      ALERT_SERVICE_PORT: ${ALERT_SERVICE_PORT:-8085}
+      MYSQL_HOST: mysql
+      MYSQL_PORT: 3306
+      ALERT_DB_NAME: ${ALERT_DB_NAME:-alerts_db}
+      ALERT_DB_USERNAME: ${ALERT_DB_USERNAME:-alert_svc}
+      ALERT_DB_PASSWORD: ${ALERT_DB_PASSWORD:?ALERT_DB_PASSWORD must be set}
+      JWT_SECRET: ${JWT_SECRET:?JWT_SECRET must be set}
+      JWT_ISSUER: ${JWT_ISSUER:-ai-expense-tracker}
+      JWT_AUDIENCE: ${JWT_AUDIENCE:-ai-expense-tracker-api}
+      INTERNAL_SERVICE_SECRET: ${INTERNAL_SERVICE_SECRET:?INTERNAL_SERVICE_SECRET must be set}
+      EXPENSE_SERVICE_URL: ${EXPENSE_SERVICE_URL:-http://expense-service:8082}
+      EXPENSE_SERVICE_CONNECT_TIMEOUT: ${EXPENSE_SERVICE_CONNECT_TIMEOUT:-2s}
+      EXPENSE_SERVICE_READ_TIMEOUT: ${EXPENSE_SERVICE_READ_TIMEOUT:-3s}
+    depends_on:
+      mysql:
+        condition: service_healthy
+      expense-service:
+        condition: service_healthy
+    networks:
+      - expense-tracker-network
+    healthcheck:
+      test: ["CMD-SHELL", "wget -qO- http://localhost:8085/actuator/health | grep -q '\"UP\"' || exit 1"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 30s
+
   api-gateway:
     build:
       context: ./api-gateway
@@ -153,6 +220,10 @@ services:
       expense-service:
         condition: service_healthy
       analytics-service:
+        condition: service_healthy
+      splitting-service:
+        condition: service_healthy
+      alert-service:
         condition: service_healthy
     networks:
       - expense-tracker-network

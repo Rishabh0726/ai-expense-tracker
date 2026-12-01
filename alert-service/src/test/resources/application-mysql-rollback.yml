@@ -1,0 +1,26 @@
+spring:
+  datasource:
+    url: jdbc:mysql://127.0.0.1:3308/alerts_rollback_test?useSSL=false&allowPublicKeyRetrieval=true&serverTimezone=UTC
+    username: ${ROLLBACK_MYSQL_USER}
+    password: ${ROLLBACK_MYSQL_PASSWORD}
+    driver-class-name: com.mysql.cj.jdbc.Driver
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+
+jwt:
+  secret: YWxlcnQtc2VydmljZS1yb2xsYmFjay10ZXN0LWp3dC1zZWNyZXQta2V5LTAx
+  issuer: ai-expense-tracker-rollback-test
+  audience: ai-expense-tracker-rollback-test-api
+
+internal:
+  service-secret: test-only-internal-service-secret-not-for-prod
+
+services:
+  expense-service:
+    url: http://127.0.0.1:0
+    connect-timeout: 1s
+    read-timeout: 1s

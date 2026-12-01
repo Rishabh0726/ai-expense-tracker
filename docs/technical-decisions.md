@@ -1,6 +1,6 @@
 # Technical Decisions — AI-Powered Expense Tracker
 
-> **Status:** Revised in Phase 0.1. All versions and architectural decisions verified against official documentation.
+> **Status:** Days 1–4 implemented and verified (including Day 4D real-MySQL rollback tests and UTC persistence alignment). All versions and architectural decisions verified against official documentation and runtime execution.
 
 ---
 
@@ -227,11 +227,21 @@ Instead of adding an external AI SDK dependency (`com.google.genai:google-genai`
 | MySQL Server | 8.4 LTS (`mysql:8.4`) | Connector/J 8.4+ & Flyway 10.15+/11+ ✅ |
 | Flyway | BOM-managed (`starter-flyway` + `flyway-mysql`) | Spring Boot 4.0.10 & MySQL 8.4 ✅ |
 | Spring Security JWT | BOM-managed (`oauth2-resource-server` + Nimbus) | Spring Boot 4.0.10 ✅ |
-| Gemini REST API | Direct `RestClient` (`gemini-3.8-flash`) | Zero extra SDK dependencies ✅ |
+| Gemini REST API | Direct `RestClient` (`gemini-3.5-flash-lite`) | Zero extra SDK dependencies ✅ |
 
 ---
 
-## 14. Testing & Build Runtime Conventions (Day 2 Learnings)
+## 13. Hibernate Direct JDBC UTC Temporal Persistence (Day 4D)
+
+### Decision: Enable `hibernate.jdbc.time_zone: UTC` and `hibernate.type.java_time_use_direct_jdbc: true`
+
+- **Observed Defect in Hibernate `7.2.25.Final`**: When `hibernate.type.java_time_use_direct_jdbc` defaults to `false`, Hibernate's `TimestampJdbcType` calls `LocalDateTimeJavaType.unwrap(..., java.sql.Timestamp.class)` -> `Timestamp.valueOf(localDateTime)`, which computes epoch milliseconds using `TimeZone.getDefault()`. On a non-UTC JVM (such as Windows IST `UTC+05:30`) connected to MySQL with `serverTimezone=UTC`, UTC `LocalDateTime` values were shifted by `-05:30` before storage—even when `hibernate.jdbc.time_zone: UTC` was set.
+- **Resolution**: Configure both `spring.jpa.properties.hibernate.jdbc.time_zone: UTC` and `spring.jpa.properties.hibernate.type.java_time_use_direct_jdbc: true` across all five database-backed services (`user-service`, `expense-service`, `analytics-service`, `splitting-service`, `alert-service`), binding `LocalDateTime` directly via JDBC 4.2 without legacy `java.sql.Timestamp` conversion.
+- **Verification Boundary**: Verified on the non-UTC Windows IST JVM via raw SQL `DATE_FORMAT` and JDBC 4.2 `LocalDateTime` assertions for `expense-service`, `splitting-service`, and `alert-service` (`-Pmysql-rollback`). `user-service` and `analytics-service` share the identical configuration and entity types (`LocalDateTime`/`LocalDate`), though their raw UTC persistence has not yet been independently tested on a non-UTC JVM.
+
+---
+
+## 14. Testing & Build Runtime Conventions (Day 2 & Day 4D Learnings)
 
 ### Decision: Explicit Mockito Java Agent Loading via Surefire
 On Java 21+, ByteBuddy/Mockito dynamic attachment at test runtime is restricted and triggers JVM warnings or permission errors on restricted platforms (e.g., Windows named-pipe restrictions). We configure Maven to resolve the dependency path at build time and attach the Java agent at JVM initialization:
@@ -261,7 +271,12 @@ On Java 21+, ByteBuddy/Mockito dynamic attachment at test runtime is restricted 
 When a Spring-managed bean declares multiple constructors (e.g. for testing convenience alongside production injection), Spring Boot 4 cannot infer which constructor to autowire and falls back to looking for a no-arg constructor. The production constructor receiving `@Value` or bean parameters must be explicitly annotated with `@Autowired`.
 
 ### Decision: Staged Inter-Service Feature Flags
-Services that invoke downstream dependencies scheduled for future milestones must default integration flags to `false` (e.g. `ALERT_SERVICE_ENABLED=false` in Expense Service during Day 2/3) until the downstream service is implemented and healthy.
+Services that invoke downstream dependencies scheduled for future milestones defaulted integration flags to `false` during earlier days (`ALERT_SERVICE_ENABLED=false` during Day 2/3) and are enabled (`ALERT_SERVICE_ENABLED=true` in `.env.example` and `docker-compose.yml`) for the completed stack.
+
+### Decision: Opt-In `-Pmysql-rollback` Isolated Real-MySQL Integration Profile
+To verify actual Spring/Hibernate/MySQL transaction participation, `EntityManager.flush()`, and cross-transaction rollback without Testcontainers, H2 substitution, or polluting default CI/offline unit tests:
+- Real-MySQL tests are tagged `@Tag("mysql-rollback")` and excluded from default `.\mvnw.cmd test` (`<surefire.excludedGroups>mysql-rollback</surefire.excludedGroups>`), preserving all 536 unit/slice/context tests.
+- Running `.\mvnw.cmd test -Pmysql-rollback` activates `-Dgroups=mysql-rollback` against a dedicated ephemeral `mysql:8.4` `--tmpfs` container bound to `127.0.0.1:3308` (`expenses_rollback_test`, `splitting_rollback_test`, `alerts_rollback_test`), guarded pre-DataSource/pre-Flyway via `ApplicationContextInitializer` and live `SELECT DATABASE()` checks.
 
 ---
 
@@ -269,10 +284,11 @@ Services that invoke downstream dependencies scheduled for future milestones mus
 
 | Item | Status | Notes |
 |---|---|---|
-| Live Gemini API key & `gemini-3.8-flash` quota | Pending Day 3 | Verify live response & JSON schema support with user's API key |
-| Live Expense-to-Alert Service integration | Pending Day 4 | Integration disabled (`ALERT_SERVICE_ENABLED=false`) until Alert Service implementation |
-| Database transaction rollback live integration test | Deferred to Day 4 | Must cover database-backed rollback verification for both Expense Service and Splitting Service using an isolated test DB, forced SQL flush (`saveAndFlush`), intentional failure, and cross-transaction verification |
-| Browser-based Swagger "Try it out" verification | Pending | HTTP endpoints and JSON specs verified; manual browser interaction not explicitly confirmed by project owner |
-| Flyway MySQL 8.4 log warning | Documented | Flyway logs community edition compatibility warning for MySQL 8.4, but schema executes and validates cleanly |
-| Exact Springdoc 3.0.x patch | Resolved | `3.0.3` confirmed compatible with Boot `4.0.10` in User Service, Expense Service, and Gateway |
+| Live Gemini API key & model selection | Resolved (Day 3) | Switched to `gemini-3.5-flash-lite`; verified live HTTP 201 structured JSON response |
+| Live Expense-to-Alert Service integration | Resolved (Day 4C) | `ALERT_SERVICE_ENABLED=true` enabled; bounded synchronous post-commit push + budget-read reconciliation verified |
+| Database transaction rollback live integration tests | Resolved (Day 4D) | 8 opt-in `-Pmysql-rollback` tests passing (`2` Expense, `2` Splitting, `4` Alert) against isolated MySQL 8.4 (`127.0.0.1:3308`) |
+| Non-UTC raw UTC persistence check (`user-service`, `analytics-service`) | Partially Pending | Both services align on `hibernate.jdbc.time_zone: UTC` + `java_time_use_direct_jdbc: true`; raw non-UTC JVM MySQL tests not independently run for those two services |
+| Latest Docker image rebuild & Day 5 E2E / Swagger browser verification | Pending Day 5 | Rebuild Docker images with Day 4D UTC config alignment, re-verify full E2E (including shared-ledger isolation), interactive Swagger UI, and GitHub push |
+| Flyway MySQL 8.4 log warning | Documented | Flyway logs community edition compatibility warning for MySQL 8.4, but schemas execute and validate cleanly |
+| Exact Springdoc 3.0.x patch | Resolved | `3.0.3` confirmed compatible with Boot `4.0.10` across all services and Gateway |
 | Primary key strategy | Resolved | `CHAR(36)` UUID consistent across all entities and Flyway DDL |

@@ -1,6 +1,6 @@
 # Database Design — AI-Powered Expense Tracker
 
-> **Status:** Days 1, 2, and 3 schemas implemented (`users_db`, `expenses_db`, `analytics_db`) via Flyway migrations (`spring-boot-starter-flyway` + `flyway-mysql`) on MySQL 8.4 LTS (running engine: 8.4.13, image `mysql:8.4`). Splitting and Alert database migrations scheduled for Day 4.
+> **Status:** Days 1–4 schemas implemented across all five databases (`users_db`, `expenses_db`, `analytics_db`, `splitting_db`, `alerts_db`) via Flyway migrations (`spring-boot-starter-flyway` + `flyway-mysql`) on MySQL 8.4 LTS (running engine: 8.4.13, image `mysql:8.4`).
 
 ---
 
@@ -8,9 +8,9 @@
 
 - **Service isolation**: Each service owns exactly one database with dedicated restricted credentials. No cross-database queries or foreign keys.
 - **UUID primary keys**: `CHAR(36)` across all tables and JPA entities for readability and cross-service referencing.
-- **BigDecimal / DECIMAL(12,2)**: All monetary values. Never `DOUBLE` or `FLOAT`.
+- **BigDecimal / DECIMAL(12,2)**: All monetary values (with `DECIMAL(16,2)` for `budgets.last_evaluated_total` aggregate snapshot storage). Never `DOUBLE` or `FLOAT`.
 - **Enum as STRING**: All enum columns stored as `VARCHAR` with application-level validation.
-- **UTC timestamps**: All `DATETIME` columns store UTC values.
+- **UTC timestamps & precision**: All `DATETIME` / `DATETIME(6)` columns store UTC values via Hibernate `hibernate.jdbc.time_zone: UTC` and `hibernate.type.java_time_use_direct_jdbc: true` (direct JDBC 4.2 `LocalDateTime` binding alongside `serverTimezone=UTC`). `analytics_db.ai_insights.generated_at` and all temporal columns in `alerts_db` use `DATETIME(6)` (microsecond precision), whereas `users_db`, `expenses_db`, and `splitting_db` use `DATETIME` (second precision with MySQL second-level rounding).
 - **Foreign keys**: Only within a single service's database.
 - **Indexes**: On frequently queried ownership (`user_id`), date, and category fields.
 - **MySQL Versioning**: Runs MySQL 8.4.13 LTS under Docker tag `mysql:8.4` (floating minor-version tag tracking the stable 8.4 LTS branch). Authentication uses `caching_sha2_password`.
@@ -107,11 +107,13 @@ Flyway Migration: `V1__create_ai_insights_table.sql`
 
 ### 3.4 splitting_db
 
-#### Table: `groups`
+Flyway Migration: `V1__init_splitting_schema.sql`
+
+#### Table: `expense_groups`
 
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
-| id | CHAR(36) | PK | UUID |
+| id | CHAR(36) | PK (`pk_expense_groups`) | UUID |
 | name | VARCHAR(100) | NOT NULL | Group name |
 | created_by | CHAR(36) | NOT NULL | Creator user ID |
 | created_at | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP | UTC |
@@ -123,14 +125,14 @@ Flyway Migration: `V1__create_ai_insights_table.sql`
 
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
-| id | CHAR(36) | PK | UUID |
-| group_id | CHAR(36) | NOT NULL, FK → groups(id) | |
+| id | CHAR(36) | PK (`pk_group_members`) | UUID |
+| group_id | CHAR(36) | NOT NULL, FK → expense_groups(id) | |
 | user_id | CHAR(36) | NOT NULL | Member user ID |
 | joined_at | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP | UTC |
 
 **Constraints:**
 - `uk_group_members_group_user` — UNIQUE on `(group_id, user_id)`
-- FK: `group_id` → `groups(id)` ON DELETE CASCADE
+- FK: `group_id` → `expense_groups(id)` ON DELETE CASCADE
 
 **Indexes:**
 - `idx_group_members_user_id` — on `user_id`
@@ -139,8 +141,8 @@ Flyway Migration: `V1__create_ai_insights_table.sql`
 
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
-| id | CHAR(36) | PK | UUID |
-| group_id | CHAR(36) | NOT NULL, FK → groups(id) | |
+| id | CHAR(36) | PK (`pk_shared_expenses`) | UUID |
+| group_id | CHAR(36) | NOT NULL, FK → expense_groups(id) | |
 | paid_by | CHAR(36) | NOT NULL | Payer user ID |
 | title | VARCHAR(200) | NOT NULL | |
 | total_amount | DECIMAL(12,2) | NOT NULL, CHECK (`total_amount > 0`) | INR |
@@ -149,16 +151,17 @@ Flyway Migration: `V1__create_ai_insights_table.sql`
 | created_at | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP | UTC |
 
 **Constraints:**
-- FK: `group_id` → `groups(id)` ON DELETE CASCADE
+- FK: `group_id` → `expense_groups(id)` ON DELETE CASCADE
 
 **Indexes:**
 - `idx_shared_expenses_group_id` — on `group_id`
+- `idx_shared_expenses_paid_by` — on `paid_by`
 
 #### Table: `expense_splits`
 
 | Column | Type | Constraints | Notes |
 |---|---|---|---|
-| id | CHAR(36) | PK | UUID |
+| id | CHAR(36) | PK (`pk_expense_splits`) | UUID |
 | shared_expense_id | CHAR(36) | NOT NULL, FK → shared_expenses(id) | |
 | user_id | CHAR(36) | NOT NULL | Participant user ID |
 | amount_owed | DECIMAL(12,2) | NOT NULL, CHECK (`amount_owed >= 0`) | Individual share (exact paise allocation) |
@@ -167,9 +170,14 @@ Flyway Migration: `V1__create_ai_insights_table.sql`
 - FK: `shared_expense_id` → `shared_expenses(id)` ON DELETE CASCADE
 - `uk_splits_expense_user` — UNIQUE on `(shared_expense_id, user_id)`
 
+**Indexes:**
+- `idx_expense_splits_user_id` — on `user_id`
+
 ---
 
 ### 3.5 alerts_db
+
+Flyway Migration: `V1__init_alert_schema.sql`
 
 #### Table: `budgets`
 
@@ -180,9 +188,10 @@ Flyway Migration: `V1__create_ai_insights_table.sql`
 | category | VARCHAR(50) | NOT NULL | Expense category |
 | monthly_limit | DECIMAL(12,2) | NOT NULL, CHECK (`monthly_limit > 0`) | INR |
 | month | VARCHAR(7) | NOT NULL | Format: `YYYY-MM` |
-| last_evaluated_at | DATETIME | NULL | UTC timestamp of latest committed total evaluated; prevents stale/out-of-order updates |
-| created_at | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP | UTC |
-| updated_at | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP | UTC |
+| last_evaluated_total | DECIMAL(16,2) | NOT NULL, DEFAULT 0.00, CHECK (`last_evaluated_total >= 0`) | INR, latest accepted cumulative spending total evaluated |
+| last_evaluated_at | DATETIME(6) | NULL | UTC microsecond-precision timestamp of latest committed total evaluated; prevents stale/out-of-order updates |
+| created_at | DATETIME(6) | NOT NULL, DEFAULT CURRENT_TIMESTAMP(6) | UTC microsecond precision |
+| updated_at | DATETIME(6) | NOT NULL, DEFAULT CURRENT_TIMESTAMP(6) ON UPDATE CURRENT_TIMESTAMP(6) | UTC microsecond precision |
 
 **Constraints:**
 - `uk_budgets_user_category_month` — UNIQUE on `(user_id, category, month)`
@@ -200,7 +209,7 @@ Flyway Migration: `V1__create_ai_insights_table.sql`
 | budget_id | CHAR(36) | NOT NULL, FK → budgets(id) | |
 | message | VARCHAR(500) | NOT NULL | Alert text |
 | alert_type | VARCHAR(20) | NOT NULL | `THRESHOLD_50`, `THRESHOLD_80`, `THRESHOLD_100` |
-| triggered_at | DATETIME | NOT NULL, DEFAULT CURRENT_TIMESTAMP | UTC |
+| triggered_at | DATETIME(6) | NOT NULL, DEFAULT CURRENT_TIMESTAMP(6) | UTC microsecond precision |
 | is_read | BOOLEAN | NOT NULL, DEFAULT FALSE | |
 
 **Constraints:**
@@ -250,11 +259,11 @@ erDiagram
 
 ```mermaid
 erDiagram
-    GROUPS ||--o{ GROUP_MEMBERS : "has members"
-    GROUPS ||--o{ SHARED_EXPENSES : "has expenses"
+    EXPENSE_GROUPS ||--o{ GROUP_MEMBERS : "has members"
+    EXPENSE_GROUPS ||--o{ SHARED_EXPENSES : "has expenses"
     SHARED_EXPENSES ||--o{ EXPENSE_SPLITS : "split among"
 
-    GROUPS {
+    EXPENSE_GROUPS {
         CHAR_36 id PK
         VARCHAR name
         CHAR_36 created_by
@@ -299,9 +308,10 @@ erDiagram
         VARCHAR category
         DECIMAL monthly_limit
         VARCHAR month
-        DATETIME last_evaluated_at
-        DATETIME created_at
-        DATETIME updated_at
+        DECIMAL last_evaluated_total
+        DATETIME_6 last_evaluated_at
+        DATETIME_6 created_at
+        DATETIME_6 updated_at
     }
 
     ALERTS {
@@ -310,7 +320,7 @@ erDiagram
         CHAR_36 budget_id FK
         VARCHAR message
         VARCHAR alert_type
-        DATETIME triggered_at
+        DATETIME_6 triggered_at
         BOOLEAN is_read
     }
 ```
@@ -325,7 +335,7 @@ Services reference user IDs from other services as plain `CHAR(36)` values, **no
 |---|---|---|
 | expenses.user_id | CHAR(36) | users.id (via JWT `sub`) |
 | ai_insights.user_id | CHAR(36) | users.id (via JWT `sub`) |
-| groups.created_by | CHAR(36) | users.id (via JWT `sub`) |
+| expense_groups.created_by | CHAR(36) | users.id (via JWT `sub`) |
 | group_members.user_id | CHAR(36) | users.id (validated via REST) |
 | shared_expenses.paid_by | CHAR(36) | users.id (validated as group member) |
 | expense_splits.user_id | CHAR(36) | users.id (validated as group member) |

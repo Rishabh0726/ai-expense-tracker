@@ -1,6 +1,6 @@
 # Project Blueprint — AI-Powered Expense Tracker
 
-> **Status:** Days 1, 2, and 3 complete (User Service, Expense Service, Analytics Service, API Gateway, Gemini AI integration). Splitting Service and Alert Service scheduled for Day 4. See [Milestone Tracker](milestone-tracker.md).
+> **Status:** Days 1–4 implemented and test-verified across all six applications (536 unit/slice/context tests + 8 real-MySQL integration tests). Day 5 final Docker rebuild, E2E verification, interactive Swagger UI check, and delivery remain pending. See [Milestone Tracker](milestone-tracker.md).
 
 ---
 
@@ -231,17 +231,17 @@ Seven containers:
 
 ## 6. Definition of Done (Version 1)
 
-- [ ] All six applications build and start in Docker Compose
-- [ ] User registration, login, and Nimbus JWT authentication work end-to-end
-- [ ] Personal expense CRUD with filtering is functional
-- [ ] Analytics endpoints return calculated metrics
-- [ ] Gemini AI insights work via direct REST integration (with graceful fallback)
-- [ ] Group creation, member management, and exact integer-paise equal splitting work
-- [ ] Balance calculation and settlement suggestions are correct
-- [ ] Budget CRUD, threshold alerts, and reconciliation function correctly
-- [ ] Internal endpoints are blocked at Gateway and protected by service auth
-- [ ] Swagger UI accessible at gateway
-- [ ] Postman collection covers all endpoints
-- [ ] Unit tests cover critical business logic
-- [ ] README with setup instructions
-- [ ] No secrets committed to repository
+- [x] All six applications build and start in Docker Compose (Day 5 final image rebuild with Day 4D UTC alignment pending)
+- [x] User registration, login, and Nimbus JWT authentication work end-to-end
+- [x] Personal expense CRUD with filtering is functional
+- [x] Analytics endpoints return calculated metrics
+- [x] Gemini AI insights work via direct REST integration (with graceful fallback)
+- [x] Group creation, member management, and exact integer-paise equal splitting work
+- [x] Balance calculation and settlement suggestions are correct
+- [x] Budget CRUD, threshold alerts, and reconciliation function correctly
+- [x] Internal endpoints are blocked at Gateway and protected by service auth
+- [ ] Full Day 5 E2E verification on rebuilt images & interactive Swagger UI check in browser
+- [ ] Postman collection / final verification & clean GitHub delivery
+- [x] Unit tests and isolated real-MySQL rollback tests cover critical business logic (**544 passing tests**)
+- [x] README with setup instructions
+- [x] No secrets committed to repository

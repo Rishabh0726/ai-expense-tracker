@@ -73,9 +73,20 @@ class ReactiveJwtDecoderTest {
         Instant now = Instant.now();
         String token = encode(MacAlgorithm.HS256, ISSUER, List.of(AUDIENCE), UUID.randomUUID().toString(),
                 now, now.plusSeconds(3600));
-        String tampered = token.substring(0, token.length() - 1) + (token.endsWith("A") ? "B" : "A");
 
-        assertThatThrownBy(() -> decoder.decode(tampered).block())
+        String[] parts = token.split("\\.");
+        assertThat(parts).hasSize(3);
+
+        byte[] originalSigBytes = Base64.getUrlDecoder().decode(parts[2]);
+        byte[] tamperedSigBytes = originalSigBytes.clone();
+        tamperedSigBytes[0] = (byte) (tamperedSigBytes[0] ^ 0x01);
+
+        assertThat(tamperedSigBytes).isNotEqualTo(originalSigBytes);
+
+        String tamperedSig = Base64.getUrlEncoder().withoutPadding().encodeToString(tamperedSigBytes);
+        String tamperedToken = parts[0] + "." + parts[1] + "." + tamperedSig;
+
+        assertThatThrownBy(() -> decoder.decode(tamperedToken).block())
                 .isInstanceOf(JwtException.class);
     }
 

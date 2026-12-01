@@ -1,6 +1,6 @@
 # Milestone Tracker — AI-Powered Expense Tracker
 
-> **Last updated:** 2026-11-28 (Day 1C — API Gateway Implementation and Security)
+> **Last updated:** 2026-12-01 (Day 4E.1 — Day 4 Complete; Documentation Alignment & Verification Honesty Update)
 
 ---
 
@@ -74,32 +74,34 @@
 
 ---
 
-## Day 4 — Splitting and Alerts
+## Day 4 — Splitting, Alerts, Rollback & UTC Persistence Verification
 
 **Prerequisite:** Day 3 complete
 
 | ID | Task | Status | Acceptance Criteria | Verification |
 |---|---|---|---|---|
-| D4.1 | Splitting DB + Flyway | ⏳ | All 4 tables created | Hibernate `validate` passes |
-| D4.2 | Group & member management | ⏳ | Creator auto-added; validates user via User Service | 403 for non-members/non-creators |
-| D4.3 | Exact integer-paise equal splitting | ⏳ | Paise quotient + remainder distribution; zero float | Non-divisible sums equal total exactly |
-| D4.4 | Balances & settlement suggestions | ⏳ | Zero-sum group balances; simplified settlements | Sum of all balances = `0.00` |
-| D4.5 | Alerts DB + Budget CRUD | ⏳ | `budgets` (with `last_evaluated_at`) + `alerts` tables | Unique constraint enforced |
-| D4.6 | Internal evaluation & reconciliation | ⏳ | `POST /internal/alerts/evaluate` (`X-Service-Token`), stale timestamp guard, monotonic alerts | Duplicate alerts prevented |
-| D4.7 | Unit tests (splitting + alerts) | ⏳ | Paise math, zero-sum, thresholds, stale guard | `./mvnw test` passes |
+| D4.1 | Splitting DB + Flyway | ✅ | All 4 tables created (`expense_groups`, `group_members`, `shared_expenses`, `expense_splits`) | `V1__init_splitting_schema.sql` applied on `splitting_db`; Hibernate `validate` passed |
+| D4.2 | Group & member management | ✅ | Creator auto-added; validates user via User Service (`201` on member add) | Live Gateway E2E & controller tests verified `403` for non-members/non-creators |
+| D4.3 | Exact integer-paise equal splitting | ✅ | Paise quotient + remainder distribution; lexicographical UUID assignment; zero float | `EqualSplitCalculatorTest` + live E2E confirmed exact `333.34 / 333.33 / 333.33` splits |
+| D4.4 | Balances & settlement suggestions | ✅ | Zero-sum group balances; greedy simplified settlements | `NetBalanceCalculatorTest`, `GreedySettlementCalculatorTest`, and live E2E verified sum = `0.00` |
+| D4.5 | Alerts DB + Budget CRUD | ✅ | `budgets` (`DECIMAL(12,2)` limit, `DECIMAL(16,2)` aggregate snapshot, `DATETIME(6)`) + `alerts` (`DATETIME(6)`) | `V1__init_alert_schema.sql` applied on `alerts_db`; unique constraint `201`/`409`, `200` update, `204` cascade delete |
+| D4.6 | Internal evaluation & reconciliation | ✅ | `POST /internal/alerts/evaluate` (`X-Service-Token`, `200 OK`), stale/equal `last_evaluated_at` guard, monotonic alerts, post-commit push | `ALERT_SERVICE_ENABLED=true`; bounded sync push + outage/reconciliation + live concurrency verified |
+| D4.7 | Unit / WebMvc / context tests | ✅ | Paise math, zero-sum, thresholds, stale guard, Gateway JWT tampering fix | Splitting: 140 tests; Alert: 104 tests; Total unit/slice/context: **536 tests passing** |
+| D4.8 | Isolated real-MySQL rollback & commit controls (`Day 4D`) | ✅ | Non-`@Transactional` `TransactionTemplate` + `EntityManager.flush()` rollback + commit controls against isolated MySQL 8.4 (`127.0.0.1:3308` `--tmpfs`); direct JDBC 4.2 UTC binding (`hibernate.jdbc.time_zone: UTC` + `java_time_use_direct_jdbc: true`) | Owner-confirmed `-Pmysql-rollback`: Expense **2**, Splitting **2**, Alert **4** = **8/8 passing**; **544 cumulative tests**; ephemeral MySQL removed cleanly |
+| D4.9 | Documentation alignment (`Day 4E.1–4E.2`) | ✅ | `README.md`, `.env.example`, and `docs/*.md` aligned with implementation, 536+8 test breakdown, and honest verification boundaries | Approved by owner; local Git staging/commit pending manual owner action |
 
 ---
 
 ## Day 5 — Integration and Delivery
 
-**Prerequisite:** Day 4 complete
+**Prerequisite:** Day 4 & Day 4E documentation checkpoint approved
 
 | ID | Task | Status | Acceptance Criteria | Verification |
 |---|---|---|---|---|
-| D5.1 | Full Docker Compose startup | ⏳ | All 7 containers start and pass health checks | `docker-compose up` succeeds |
-| D5.2 | End-to-end & security verification | ⏳ | Full flow via `:8080`; `/internal/**` unreachable via Gateway; cross-user denied | All checks pass |
-| D5.3 | Swagger UI (Springdoc 3.0.x) & Postman | ⏳ | Aggregated Swagger UI at `:8080`; Postman collection complete | Verified in browser/Postman |
-| D5.4 | Final README, secret audit, GitHub prep | ⏳ | No secrets committed; docs match implementation | Clean `git status` & `grep` |
+| D5.1 | Full Docker Compose image rebuild | ⏳ | Rebuild & start all 7 containers incorporating Day 4D UTC Hibernate properties; all pass health checks | Pending Day 5 |
+| D5.2 | Final end-to-end & security verification | ⏳ | Re-verify full flow via `:8080` (including shared-ledger isolation, `/internal/**` blocked, cross-user denied) | Pending Day 5 |
+| D5.3 | Browser Swagger UI & Postman check | ⏳ | Interactive Swagger UI "Try it out" at `:8080/swagger-ui.html` and Postman collection verified | Pending Day 5 |
+| D5.4 | Secret audit, cleanup & GitHub push | ⏳ | No secrets tracked; clean `git status`; approved checkpoint committed & pushed to `main` | Pending Day 5 |
 
 ---
 
@@ -149,10 +151,12 @@
 
 | Issue / Deferred Task | Status | Details & Requirements |
 |---|---|---|
-| Live Alert Service integration | Pending Day 4 | Expense Service alert integration disabled (`ALERT_SERVICE_ENABLED=false`) until Day 4 Alert Service implementation |
-| Database transaction rollback live test | Deferred to Day 4 | Must cover database-backed rollback verification for both Expense Service and Splitting Service. Requirements: isolated test database, force SQL execution with `saveAndFlush` (or equivalent), trigger an intentional failure after initial persistence, and assert rollback from a separate transaction |
-| Browser-based Swagger "Try it out" verification | Pending | Automated HTTP 200 and OpenAPI JSON specs verified via Gateway; manual interactive browser verification has not been explicitly confirmed by project owner |
+| Live Alert Service integration | Completed (Day 4C.3–4C.4) | `ALERT_SERVICE_ENABLED=true` enabled in `expense-service`; bounded synchronous post-commit REST notifications and live threshold alerts verified end-to-end |
+| Database transaction rollback & UTC persistence tests | Completed (Day 4D) | 8 opt-in `-Pmysql-rollback` tests (`2` Expense, `2` Splitting, `4` Alert) passed against isolated MySQL 8.4 (`127.0.0.1:3308`) proving Spring transaction rollback, commit controls, and UTC direct JDBC 4.2 persistence (`hibernate.jdbc.time_zone: UTC` + `java_time_use_direct_jdbc: true`) |
+| User & Analytics non-UTC raw UTC DB persistence | Unverified on non-UTC JVM | Both services share identical `hibernate.jdbc.time_zone: UTC` and `java_time_use_direct_jdbc: true` configuration; raw non-UTC JVM MySQL assertions were not independently executed for `user-service` or `analytics-service` |
+| Shared-ledger isolation re-verification | Pending Day 5 | Earlier Day 4C.4 shared-ledger isolation evidence was partially unavailable in recovered logs; clean re-verification scheduled on rebuilt Day 5 containers |
+| Production Docker image rebuild & browser Swagger check | Pending Day 5 | Automated OpenAPI JSON specs verified via Gateway; Docker containers require Day 5 rebuild to pick up Day 4D UTC config updates, plus manual browser Swagger "Try it out" confirmation |
 | Flyway MySQL 8.4 log warning | Documented | Flyway community edition emits a version compatibility warning for MySQL 8.4, but schemas execute and validate cleanly |
 | MySQL host port 3306 WinNAT binding | Documented | Loopback host port 3306 blocked by Windows excluded port range; MySQL runs cleanly on internal Docker network `mysql:3306` without host port exposure |
-| Retained disposable test accounts | Documented | Disposable test users (`user.a...` and `user.b...`) retained in `users_db` because no approved user deletion endpoint exists; all financial data wiped |
+| Retained synthetic test accounts | Documented | Synthetic test accounts from live verification were retained in `users_db` because no approved user deletion endpoint exists and direct SQL deletion is prohibited; all financial data cleaned up |
 | Sequential monthly trends scalability trade-off | Documented | `GET /api/analytics/monthly` executes up to 12 sequential internal REST calls; mitigated for MVP by dedicated 70s Gateway timeout |
