@@ -79,9 +79,16 @@ class JwtTokenServiceTest {
         JwtTokenService tokenService = new JwtTokenService(jwtConfig.jwtEncoder(secretKey), properties, Clock.systemUTC());
         String token = tokenService.generateToken(UUID.randomUUID());
         String[] parts = token.split("\\.");
-        char lastChar = parts[2].charAt(parts[2].length() - 1);
-        char altered = lastChar == 'A' ? 'B' : 'A';
-        String tampered = parts[0] + "." + parts[1] + "." + parts[2].substring(0, parts[2].length() - 1) + altered;
+        assertThat(parts).hasSize(3);
+
+        byte[] originalSigBytes = Base64.getUrlDecoder().decode(parts[2]);
+        byte[] tamperedSigBytes = originalSigBytes.clone();
+        tamperedSigBytes[0] = (byte) (tamperedSigBytes[0] ^ 0x01);
+
+        assertThat(tamperedSigBytes).isNotEqualTo(originalSigBytes);
+
+        String tamperedSig = Base64.getUrlEncoder().withoutPadding().encodeToString(tamperedSigBytes);
+        String tampered = parts[0] + "." + parts[1] + "." + tamperedSig;
 
         assertThatThrownBy(() -> jwtDecoder.decode(tampered))
                 .isInstanceOf(JwtException.class);

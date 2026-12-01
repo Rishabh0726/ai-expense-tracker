@@ -288,7 +288,9 @@ To verify actual Spring/Hibernate/MySQL transaction participation, `EntityManage
 | Live Expense-to-Alert Service integration | Resolved (Day 4C) | `ALERT_SERVICE_ENABLED=true` enabled; bounded synchronous post-commit push + budget-read reconciliation verified |
 | Database transaction rollback live integration tests | Resolved (Day 4D) | 8 opt-in `-Pmysql-rollback` tests passing (`2` Expense, `2` Splitting, `4` Alert) against isolated MySQL 8.4 (`127.0.0.1:3308`) |
 | Non-UTC raw UTC persistence check (`user-service`, `analytics-service`) | Partially Pending | Both services align on `hibernate.jdbc.time_zone: UTC` + `java_time_use_direct_jdbc: true`; raw non-UTC JVM MySQL tests not independently run for those two services |
-| Latest Docker image rebuild & Day 5 E2E / Swagger browser verification | Pending Day 5 | Rebuild Docker images with Day 4D UTC config alignment, re-verify full E2E (including shared-ledger isolation), interactive Swagger UI, and GitHub push |
+| Latest Docker image rebuild & Day 5 E2E / Swagger browser verification | Resolved (Day 5A–5C) | Rebuilt 7 healthy containers, re-verified ledger isolation & security live (`Day 5B`), and passed **16/16** interactive Swagger UI checks across 5 definitions / 32 public operations (`Day 5C`) |
+| Final regression (`JwtTokenServiceTest`), security audit & docs sign-off | Resolved (Day 5D.3) | Confirmed 536 default + 8 real-MySQL = 544 passing tests; `postman/ai-expense-tracker.postman_collection.json` statically validated (32 ops); secret/history audit clean |
+| Postman runtime import check & GitHub publication | Pending Owner Action | Postman collection not runtime-executed; manual Git staging, commit, and remote push pending |
 | Flyway MySQL 8.4 log warning | Documented | Flyway logs community edition compatibility warning for MySQL 8.4, but schemas execute and validate cleanly |
 | Exact Springdoc 3.0.x patch | Resolved | `3.0.3` confirmed compatible with Boot `4.0.10` across all services and Gateway |
 | Primary key strategy | Resolved | `CHAR(36)` UUID consistent across all entities and Flyway DDL |

@@ -1,6 +1,6 @@
 # Milestone Tracker — AI-Powered Expense Tracker
 
-> **Last updated:** 2026-12-01 (Day 4E.1 — Day 4 Complete; Documentation Alignment & Verification Honesty Update)
+> **Last updated:** 2026-12-01 (Day 5D.3 — Final Release Readiness Audit & Documentation Sign-off)
 
 ---
 
@@ -98,10 +98,11 @@
 
 | ID | Task | Status | Acceptance Criteria | Verification |
 |---|---|---|---|---|
-| D5.1 | Full Docker Compose image rebuild | ⏳ | Rebuild & start all 7 containers incorporating Day 4D UTC Hibernate properties; all pass health checks | Pending Day 5 |
-| D5.2 | Final end-to-end & security verification | ⏳ | Re-verify full flow via `:8080` (including shared-ledger isolation, `/internal/**` blocked, cross-user denied) | Pending Day 5 |
-| D5.3 | Browser Swagger UI & Postman check | ⏳ | Interactive Swagger UI "Try it out" at `:8080/swagger-ui.html` and Postman collection verified | Pending Day 5 |
-| D5.4 | Secret audit, cleanup & GitHub push | ⏳ | No secrets tracked; clean `git status`; approved checkpoint committed & pushed to `main` | Pending Day 5 |
+| D5.1 | Full Docker Compose image rebuild (`Day 5A`) | ✅ | Rebuilt & started all 7 containers incorporating Day 4D UTC Hibernate properties; all pass health checks; `ALERT_SERVICE_ENABLED=true` | Confirmed 7/7 `expense-tracker-*` containers healthy and only `127.0.0.1:8080` host-published |
+| D5.2 | Final end-to-end & security verification (`Day 5B`) | ✅ | Focused runtime verification via `:8080` covering auth/security, personal vs. shared ledger isolation, threshold alerts, and API cleanup | Verified personal/shared ledger isolation (INR 1000.00 shared split left INR 600.00 personal expenses, analytics, budget, and alert untouched), automatic 50/80/100% alerts, and security boundaries |
+| D5.3 | Browser Swagger UI & Postman deliverable (`Day 5C–5D.1`) | ✅ | Interactive Swagger UI "Try it out" across all 5 definitions (32 public ops, 0 internal) & Postman collection v2.1 | Swagger UI: **16/16** checks passed (noting re-authorization needed when switching definitions); Postman v2.1 collection (`postman/ai-expense-tracker.postman_collection.json`, 32 ops) statically validated (not runtime-executed) |
+| D5.4 | Final regression, security audit & docs sign-off (`Day 5D.1–5D.3`) | ✅ | `JwtTokenServiceTest` bit-flip hardening, full 536-test default regression (`544` cumulative), secret/history audit, and final docs alignment | Confirmed: **536** default + **8** real-MySQL = **544** tests passing; read-only secret, history, and `git diff --check` audit clean |
+| D5.5 | Manual Git commit & GitHub publication | ⏳ | Stage remaining Day 5 changes, commit cleanly, configure remote if absent, and push `main` | Pending owner action |
 
 ---
 
@@ -154,9 +155,11 @@
 | Live Alert Service integration | Completed (Day 4C.3–4C.4) | `ALERT_SERVICE_ENABLED=true` enabled in `expense-service`; bounded synchronous post-commit REST notifications and live threshold alerts verified end-to-end |
 | Database transaction rollback & UTC persistence tests | Completed (Day 4D) | 8 opt-in `-Pmysql-rollback` tests (`2` Expense, `2` Splitting, `4` Alert) passed against isolated MySQL 8.4 (`127.0.0.1:3308`) proving Spring transaction rollback, commit controls, and UTC direct JDBC 4.2 persistence (`hibernate.jdbc.time_zone: UTC` + `java_time_use_direct_jdbc: true`) |
 | User & Analytics non-UTC raw UTC DB persistence | Unverified on non-UTC JVM | Both services share identical `hibernate.jdbc.time_zone: UTC` and `java_time_use_direct_jdbc: true` configuration; raw non-UTC JVM MySQL assertions were not independently executed for `user-service` or `analytics-service` |
-| Shared-ledger isolation re-verification | Pending Day 5 | Earlier Day 4C.4 shared-ledger isolation evidence was partially unavailable in recovered logs; clean re-verification scheduled on rebuilt Day 5 containers |
-| Production Docker image rebuild & browser Swagger check | Pending Day 5 | Automated OpenAPI JSON specs verified via Gateway; Docker containers require Day 5 rebuild to pick up Day 4D UTC config updates, plus manual browser Swagger "Try it out" confirmation |
+| Shared-ledger isolation re-verification | Completed (Day 5B) | Verified cleanly on rebuilt Day 5 containers: INR 1000.00 shared expense left User A's INR 600.00 personal expenses, analytics metrics, budget spent, and `THRESHOLD_50` alert completely unchanged |
+| Production Docker image rebuild & browser Swagger check | Completed (Day 5A & Day 5C) | Rebuilt 7 healthy containers (`Day 5A`) and completed **16/16** interactive Swagger UI checks across all 5 service definitions / 32 public operations (`Day 5C`; Swagger requires re-authorization when switching definitions) |
 | Flyway MySQL 8.4 log warning | Documented | Flyway community edition emits a version compatibility warning for MySQL 8.4, but schemas execute and validate cleanly |
 | MySQL host port 3306 WinNAT binding | Documented | Loopback host port 3306 blocked by Windows excluded port range; MySQL runs cleanly on internal Docker network `mysql:3306` without host port exposure |
-| Retained synthetic test accounts | Documented | Synthetic test accounts from live verification were retained in `users_db` because no approved user deletion endpoint exists and direct SQL deletion is prohibited; all financial data cleaned up |
+| Retained synthetic accounts & groups | Documented | Synthetic verification accounts (`users_db`) and group/shared-expense fixtures (`splitting_db`) are retained because no public user-deletion or group-deletion endpoints exist in V1 and direct SQL deletion is prohibited; personal expenses/budgets/alerts were deleted via public APIs |
+| Final Maven regression & security audit | Completed (Day 5D.3) | Post-`JwtTokenServiceTest` default regression passed (**536** tests: `29 + 115 + 130 + 140 + 104 + 18`; **544** cumulative with 8 real-MySQL tests); read-only secret, history, and `git diff --check` audit clean |
+| Postman runtime smoke & GitHub publication | Pending Owner Push | Postman Collection v2.1 (`32` ops) is statically validated only (not runtime-executed); local `main` commit and GitHub remote push remain pending owner execution |
 | Sequential monthly trends scalability trade-off | Documented | `GET /api/analytics/monthly` executes up to 12 sequential internal REST calls; mitigated for MVP by dedicated 70s Gateway timeout |

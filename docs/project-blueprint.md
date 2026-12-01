@@ -1,6 +1,6 @@
 # Project Blueprint — AI-Powered Expense Tracker
 
-> **Status:** Days 1–4 implemented and test-verified across all six applications (536 unit/slice/context tests + 8 real-MySQL integration tests). Day 5 final Docker rebuild, E2E verification, interactive Swagger UI check, and delivery remain pending. See [Milestone Tracker](milestone-tracker.md).
+> **Status:** Days 1–5 implementation, testing, and documentation complete across all six applications (**544 passing automated tests**: 536 final default regression tests + 8 previously verified real-MySQL integration tests; 7 healthy Docker containers; live ledger isolation; **16/16** Swagger UI checks; Postman collection statically validated). Final commit and GitHub push remain pending owner action. See [Milestone Tracker](milestone-tracker.md).
 
 ---
 
@@ -231,7 +231,7 @@ Seven containers:
 
 ## 6. Definition of Done (Version 1)
 
-- [x] All six applications build and start in Docker Compose (Day 5 final image rebuild with Day 4D UTC alignment pending)
+- [x] All six applications build and start in Docker Compose (`Day 5A` rebuilt 7 healthy containers)
 - [x] User registration, login, and Nimbus JWT authentication work end-to-end
 - [x] Personal expense CRUD with filtering is functional
 - [x] Analytics endpoints return calculated metrics
@@ -240,8 +240,9 @@ Seven containers:
 - [x] Balance calculation and settlement suggestions are correct
 - [x] Budget CRUD, threshold alerts, and reconciliation function correctly
 - [x] Internal endpoints are blocked at Gateway and protected by service auth
-- [ ] Full Day 5 E2E verification on rebuilt images & interactive Swagger UI check in browser
-- [ ] Postman collection / final verification & clean GitHub delivery
+- [x] Full Day 5 E2E verification on rebuilt images & **16/16** interactive Swagger UI checks passed
+- [x] Postman collection (`postman/ai-expense-tracker.postman_collection.json`, 32 public ops) generated and statically validated; final 536-test default regression (`544` cumulative) and security audit passed
+- [ ] Final manual commit & GitHub push by project owner
 - [x] Unit tests and isolated real-MySQL rollback tests cover critical business logic (**544 passing tests**)
 - [x] README with setup instructions
 - [x] No secrets committed to repository

@@ -1,6 +1,6 @@
 # AI-Powered Expense Tracker
 
-> **Project Status:** Days 1–4 implemented and test-verified (**544 passing automated tests**: 536 unit/slice/context + 8 isolated real-MySQL integration tests). Day 4 documentation alignment complete (`Day 4E.1`); Day 5 final production Docker image rebuild, interactive Swagger UI verification, and repository delivery remain pending. See the [Milestone Tracker](docs/milestone-tracker.md).
+> **Project Status:** Days 1–5 implementation, testing, and documentation milestones complete (**544 passing automated tests**: 536 final post-hardening default regression tests + 8 previously verified isolated real-MySQL integration tests; 7 healthy Docker containers; live ledger isolation; **16/16** interactive Swagger UI checks; Postman v2.1 collection statically validated for 32 public operations). Final local commit and GitHub push remain pending owner action. See the [Milestone Tracker](docs/milestone-tracker.md).
 
 A backend personal finance microservices platform built with Java 21, Spring Boot 4, Spring Cloud Gateway, MySQL 8.4, and Google Gemini REST integration. It supports personal expense management, deterministic spending analytics, AI-generated financial insights, Splitwise-style group expense splitting with exact integer-paise arithmetic, and monthly category budget threshold alerts.
 
@@ -193,13 +193,21 @@ All seven containers (`expense-tracker-mysql`, `expense-tracker-user-service`, `
 > **Note:** Flyway community edition logs a compatibility notice on MySQL `8.4.13`; all `V1__*.sql` migrations apply cleanly and pass Hibernate `ddl-auto=validate`.
 
 ### 3. Access Swagger UI & OpenAPI Specs
-- **Centralized Gateway Swagger UI:** `http://localhost:8080/swagger-ui.html`
+- **Centralized Gateway Swagger UI:** `http://127.0.0.1:8080/swagger-ui.html` (five service definitions covering 32 public operations; zero `/internal/**` endpoints exposed)
+- **Swagger UI Note:** Switching between service definitions in the top-right dropdown resets Swagger UI's in-memory `bearerAuth` token, so re-click **Authorize** when switching to another service definition.
 - **Service OpenAPI JSON via Gateway:**
-  - `http://localhost:8080/v3/api-docs/user-service`
-  - `http://localhost:8080/v3/api-docs/expense-service`
-  - `http://localhost:8080/v3/api-docs/analytics-service`
-  - `http://localhost:8080/v3/api-docs/splitting-service`
-  - `http://localhost:8080/v3/api-docs/alert-service`
+  - `http://127.0.0.1:8080/v3/api-docs/user-service`
+  - `http://127.0.0.1:8080/v3/api-docs/expense-service`
+  - `http://127.0.0.1:8080/v3/api-docs/analytics-service`
+  - `http://127.0.0.1:8080/v3/api-docs/splitting-service`
+  - `http://127.0.0.1:8080/v3/api-docs/alert-service`
+
+### 4. Postman Collection Import & Usage
+- Import [ai-expense-tracker.postman_collection.json](postman/ai-expense-tracker.postman_collection.json) into Postman (Collection v2.1, 5 folders, 32 public operations; statically validated against service controllers, not runtime-executed via Postman).
+- Default `baseUrl` is `http://127.0.0.1:8080` with collection-level Bearer auth (`{{jwtToken}}`).
+- Update collection variables (`userEmail`, `userPassword`, `userFullName`, `month`, `expenseDate`) if needed, run **1. User Service → Register User** (`noauth`), then run **Login User (Captures JWT)** (`noauth`) to populate `{{jwtToken}}` automatically.
+- Authenticated requests inherit `{{jwtToken}}` and capture created resource IDs (`userId`, `expenseId`, `groupId`, `budgetId`, `alertId`). For group member/split requests, set `{{memberUserId}}` to a second registered user's UUID.
+- **Generate AI Insights** (`POST /api/analytics/insights`) is optional, clearly labeled `[Optional - Consumes Gemini Quota]`, and requires a valid `GEMINI_API_KEY` plus recorded expenses in the target month.
 
 ---
 
@@ -269,9 +277,10 @@ To verify real MySQL `8.4` transaction participation, SQL flush (`EntityManager.
 - **No Request Idempotency Keys**: Ledger separation prevents group splits from polluting personal budgets/analytics, but repeated client `POST /api/expenses` or `POST /api/groups/{id}/expenses` calls can still create duplicate entries in V1.
 - **Analytics Monthly Trend Trade-Off**: `GET /api/analytics/monthly` performs sequential per-month internal calls (up to 12 months), mitigated by a dedicated 70s Gateway route timeout.
 - **Known Test & Verification Scope Boundaries**:
-  - `user-service` and `analytics-service` raw UTC MySQL persistence has not yet been independently tested on a non-UTC JVM (though both now align on `hibernate.jdbc.time_zone: UTC` and `hibernate.type.java_time_use_direct_jdbc: true`).
+  - `user-service` and `analytics-service` raw UTC MySQL persistence has not yet been independently tested on a non-UTC JVM (though both align on `hibernate.jdbc.time_zone: UTC` and `hibernate.type.java_time_use_direct_jdbc: true`).
   - Transaction rollback suites prove local Spring/Hibernate/MySQL ACID rollback participation across `PROPAGATION_REQUIRED` and `ISOLATION_REPEATABLE_READ` boundaries, not exhaustive infrastructure failure modes or full multi-node concurrency load testing.
-  - Historical shared-ledger cross-service isolation log evidence from earlier verification is partially unavailable and is pending clean Day 5 E2E re-verification alongside rebuilding Docker images with the latest UTC config updates and interactive browser Swagger UI testing.
+  - No public user-deletion or group-deletion endpoints exist in V1 (`users_db` and `splitting_db` synthetic verification accounts/groups are retained rather than deleted via SQL).
+  - Rebuilt containers passed focused Day 5B runtime E2E verification (including personal/shared ledger isolation: an INR 1000.00 shared expense left INR 600.00 personal expenses, analytics, budget spent, and `THRESHOLD_50` alert unchanged) and **16/16** interactive Swagger UI checks; final post-hardening **536-test** default Maven regression passed (`544` cumulative with the `8` real-MySQL tests); [ai-expense-tracker.postman_collection.json](postman/ai-expense-tracker.postman_collection.json) was statically validated (not runtime-executed in Postman), and GitHub push remains pending.
 
 ---
 
