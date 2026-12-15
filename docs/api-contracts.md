@@ -1,6 +1,6 @@
 # API Contracts — AI-Powered Expense Tracker
 
-> **Status:** Days 1–4 implemented across all six applications. All public paths are accessed through the API Gateway at `:8080`. Internal endpoints (`/internal/**`) are never exposed via the Gateway.
+> **Status:** Days 1–4 implemented across all six backend applications. All public paths are accessed through the API Gateway at `:8080`. Internal endpoints (`/internal/**`) are never exposed via the Gateway.
 
 ---
 
@@ -17,6 +17,8 @@
 | Currency | INR (implicit, max 2 decimal places) |
 | ID format | UUID string (`CHAR(36)`) |
 | Error format | Consistent error response body (see §9) |
+
+The browser client in `frontend/` uses the same public Gateway base path (`/api/**`). During local development, Vite proxies these requests to `http://127.0.0.1:8080`; protected requests carry the User Service JWT as a Bearer token. The frontend must never call `/internal/**` or a downstream service directly.
 
 ---
 
@@ -264,7 +266,6 @@ All Analytics Service endpoints are user-authenticated and read user identity st
   "averageDailySpending": 333.33,
   "topCategory": "FOOD",
   "topCategoryAmount": 4000.00,
-  "isIncompleteMonth": true,
   "previousMonthComparison": {
     "previousMonth": "2026-10",
     "previousMonthTotal": 8000.00,
@@ -276,7 +277,7 @@ All Analytics Service endpoints are user-authenticated and read user identity st
 ```
 
 > **Average Daily Spending Definition:** `totalExpenses / daysInMonth` (or elapsed days if incomplete current month; rounded `HALF_UP` to 2 decimal places).
-> **Comparison Behavior:** Current incomplete month is compared directly against the complete prior calendar month without artificial normalization, and `isIncompleteMonth` is flagged as `true`.
+> **Comparison Behavior:** Current incomplete month is compared directly against the complete prior calendar month without artificial normalization.
 
 **Errors:**
 - `400 Bad Request`: Invalid `month` format or future month requested.
@@ -298,17 +299,17 @@ All Analytics Service endpoints are user-authenticated and read user identity st
 [
   {
     "month": "2026-09",
-    "totalExpenses": 2000.00,
+    "totalAmount": 2000.00,
     "transactionCount": 2
   },
   {
     "month": "2026-10",
-    "totalExpenses": 8000.00,
+    "totalAmount": 8000.00,
     "transactionCount": 2
   },
   {
     "month": "2026-11",
-    "totalExpenses": 10000.00,
+    "totalAmount": 10000.00,
     "transactionCount": 6
   }
 ]

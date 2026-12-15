@@ -10,6 +10,7 @@
 
 ```
 ai-expense-tracker/
+├── frontend/              # React + TypeScript browser client (Vite)
 ├── api-gateway/           # Spring Cloud Gateway (gateway-server-webflux)
 ├── user-service/          # User management & Nimbus JWT issuance
 ├── expense-service/       # Personal expense CRUD
@@ -26,6 +27,8 @@ ai-expense-tracker/
 ├── AGENTS.md              # Agent instructions
 └── README.md
 ```
+
+The browser client is a presentation layer and runs independently from the six backend services. It must use only the public API Gateway; do not introduce direct database access or service-to-service browser calls.
 
 ### 1.2 Service Package Structure
 
@@ -200,3 +203,10 @@ public List<BigDecimal> splitEquallyInPaise(BigDecimal totalAmount, int particip
 - Multi-stage Dockerfiles: `maven:3.9.9-eclipse-temurin-21-alpine` → `eclipse-temurin:21-jre-alpine`.
 - Actuator `/actuator/health` enabled for Docker health checks.
 - Flyway migrations in `src/main/resources/db/migration/V{n}__{desc}.sql` with `spring.jpa.hibernate.ddl-auto=validate`.
+
+## 8. Frontend Client
+
+- Use TypeScript and keep API request construction and error handling in `frontend/src/api.ts`.
+- Send requests to relative `/api/**` paths. The Vite development server proxies them to `http://127.0.0.1:8080` by default; `VITE_API_PROXY_TARGET` may override that local target.
+- Store the JWT only in `sessionStorage` and attach it as `Authorization: Bearer <token>` for protected public endpoints.
+- Never call `/internal/**`, downstream service ports, or a database from browser code. Do not log or persist the JWT.

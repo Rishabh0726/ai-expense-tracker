@@ -1,6 +1,6 @@
 # Project Blueprint — AI-Powered Expense Tracker
 
-> **Status:** Days 1–5 implementation, testing, and documentation complete across all six applications (**544 passing automated tests**: 536 final default regression tests + 8 previously verified real-MySQL integration tests; 7 healthy Docker containers; live ledger isolation; **16/16** Swagger UI checks; Postman collection statically validated). Final commit and GitHub push remain pending owner action. See [Milestone Tracker](milestone-tracker.md).
+> **Status:** Backend Days 1–5 implementation, testing, and documentation are complete across all six services (**544 passing automated tests**: 536 final default regression tests + 8 previously verified real-MySQL integration tests; 7 healthy Docker containers; live ledger isolation; **16/16** Swagger UI checks; Postman collection statically validated). A React + TypeScript browser client now lives in `frontend/`; its build and API workflow are documented in the [Milestone Tracker](milestone-tracker.md). Final commit and GitHub push remain pending owner action.
 
 ---
 
@@ -19,7 +19,6 @@ A backend personal finance management platform enabling:
 
 ### 1.2 Non-Goals (Version 1)
 
-- Frontend application
 - Kafka, RabbitMQ, Redis, Kubernetes, Eureka
 - Payment gateways or bank integration
 - OCR receipt scanning or file uploads
@@ -40,7 +39,7 @@ A backend personal finance management platform enabling:
 
 ```mermaid
 graph TB
-    Client["Client (Postman)"]
+    Client["Browser Web Client / Swagger UI / Postman"]
 
     subgraph Gateway["API Gateway :8080"]
         GW["Spring Cloud Gateway WebFlux<br/>Reactive JWT Validation + Routing"]
@@ -94,6 +93,7 @@ graph TB
 | Analytics Service | 8083 | analytics_db | Spending analytics, AI insights |
 | Splitting Service | 8084 | splitting_db | Groups, shared expenses, balances, settlements |
 | Alert Service | 8085 | alerts_db | Budgets, threshold alerts |
+| Browser Web Client | Vite dev server :5173 | None | Responsive UI for the public Gateway APIs |
 
 ### 2.3 Communication Patterns
 
@@ -116,6 +116,10 @@ All inter-service communication is **synchronous REST over HTTP** with bounded t
 2. **Spring Security built-in JWT (`NimbusJwtEncoder`/`Decoder`, OAuth2 Resource Server)**: Standard, zero custom crypto parsing. Shared HS256 secret trade-off documented.
 3. **No shared libraries**: Each service is independently buildable.
 4. **Personal and shared expenses are separate ledgers**: Shared expenses in splitting-service do not appear in expense-service or analytics.
+
+### 2.5 Browser Client
+
+The `frontend/` directory contains the browser-facing React + TypeScript application. It runs separately from Docker Compose during local development (`http://127.0.0.1:5173`) and proxies `/api/**` requests to the API Gateway (`http://127.0.0.1:8080`). The client provides account access, personal expense tracking, analytics and AI insights, budgets and alerts, shared groups, and profile settings. It is not a seventh backend service, does not connect to databases, and never calls internal endpoints or downstream service ports directly.
 
 ---
 
@@ -231,7 +235,7 @@ Seven containers:
 
 ## 6. Definition of Done (Version 1)
 
-- [x] All six applications build and start in Docker Compose (`Day 5A` rebuilt 7 healthy containers)
+- [x] All six backend applications build and start in Docker Compose (`Day 5A` rebuilt 7 healthy containers)
 - [x] User registration, login, and Nimbus JWT authentication work end-to-end
 - [x] Personal expense CRUD with filtering is functional
 - [x] Analytics endpoints return calculated metrics
@@ -245,4 +249,5 @@ Seven containers:
 - [ ] Final manual commit & GitHub push by project owner
 - [x] Unit tests and isolated real-MySQL rollback tests cover critical business logic (**544 passing tests**)
 - [x] README with setup instructions
+- [ ] Browser client authentication and data workflows verified end-to-end against a running API Gateway
 - [x] No secrets committed to repository
