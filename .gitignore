@@ -33,6 +33,10 @@ bin/
 /nbproject/private/
 /nbbuild/
 /dist/
+frontend/dist/
+frontend/node_modules/
+frontend/.env.local
+frontend/.env.*.local
 /nbdist/
 /.nb-gradle/
 

@@ -1,6 +1,6 @@
 # Milestone Tracker — AI-Powered Expense Tracker
 
-> **Last updated:** 2026-12-01 (Day 5D.3 — Final Release Readiness Audit & Documentation Sign-off)
+> **Last updated:** 2026-12-15 (Approved browser-client scope addition)
 
 ---
 
@@ -103,6 +103,15 @@
 | D5.3 | Browser Swagger UI & Postman deliverable (`Day 5C–5D.1`) | ✅ | Interactive Swagger UI "Try it out" across all 5 definitions (32 public ops, 0 internal) & Postman collection v2.1 | Swagger UI: **16/16** checks passed (noting re-authorization needed when switching definitions); Postman v2.1 collection (`postman/ai-expense-tracker.postman_collection.json`, 32 ops) statically validated (not runtime-executed) |
 | D5.4 | Final regression, security audit & docs sign-off (`Day 5D.1–5D.3`) | ✅ | `JwtTokenServiceTest` bit-flip hardening, full 536-test default regression (`544` cumulative), secret/history audit, and final docs alignment | Confirmed: **536** default + **8** real-MySQL = **544** tests passing; read-only secret, history, and `git diff --check` audit clean |
 | D5.5 | Manual Git commit & GitHub publication | ⏳ | Stage remaining Day 5 changes, commit cleanly, configure remote if absent, and push `main` | Pending owner action |
+
+---
+
+## Approved Scope Change — Browser Client
+
+| ID | Task | Status | Verification | Notes |
+|---|---|---|---|---|
+| UI.1 | React + TypeScript browser application | 🔄 | `npm run build` passes; local browser smoke confirmed sign-in and registration screens render and toggle | End-to-end API requests remain unverified because the local API Gateway at `127.0.0.1:8080` was not running during this work. Start Docker Compose before using authenticated features. |
+| UI.2 | Connect UI to public Gateway routes | 🔄 | API client uses the documented `/api/**` contracts and Vite proxy | Runtime validation requires the backend stack; browser client does not call internal routes or service ports. |
 
 ---
 

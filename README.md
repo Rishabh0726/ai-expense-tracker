@@ -1,8 +1,8 @@
 # AI-Powered Expense Tracker
 
-> **Project Status:** Days 1–5 implementation, testing, and documentation milestones complete (**544 passing automated tests**: 536 final post-hardening default regression tests + 8 previously verified isolated real-MySQL integration tests; 7 healthy Docker containers; live ledger isolation; **16/16** interactive Swagger UI checks; Postman v2.1 collection statically validated for 32 public operations). Final local commit and GitHub push remain pending owner action. See the [Milestone Tracker](docs/milestone-tracker.md).
+> **Project Status:** Backend Days 1–5 implementation, testing, and documentation milestones complete (**544 passing automated tests**: 536 final post-hardening default regression tests + 8 previously verified isolated real-MySQL integration tests; 7 healthy Docker containers; live ledger isolation; **16/16** interactive Swagger UI checks; Postman v2.1 collection statically validated for 32 public operations). A React + TypeScript browser client is available in `frontend/`; see the [Milestone Tracker](docs/milestone-tracker.md) for its scope and verification. Final local commit and GitHub push remain pending owner action.
 
-A backend personal finance microservices platform built with Java 21, Spring Boot 4, Spring Cloud Gateway, MySQL 8.4, and Google Gemini REST integration. It supports personal expense management, deterministic spending analytics, AI-generated financial insights, Splitwise-style group expense splitting with exact integer-paise arithmetic, and monthly category budget threshold alerts.
+A personal finance platform with a Java 21 / Spring Boot 4 microservices backend and a React + TypeScript browser client. It supports personal expense management, deterministic spending analytics, AI-generated financial insights, Splitwise-style group expense splitting with exact integer-paise arithmetic, and monthly category budget threshold alerts.
 
 ---
 
@@ -16,7 +16,7 @@ Personal finance tools often conflate individual budgets with shared group bills
 
 ```mermaid
 graph TB
-    Client["API Client (HTTP / Postman / Swagger UI)"]
+    Client["Browser Web Client / Postman / Swagger UI"]
 
     subgraph Gateway["API Gateway :8080 (Published to 127.0.0.1:8080)"]
         GW["Spring Cloud Gateway WebFlux<br/>Reactive JWT Validation + Route Filtering"]
@@ -88,6 +88,7 @@ graph TB
 | Database | **MySQL 8.4 LTS** (`mysql:8.4`, engine `8.4.13`) | 5 logically isolated schemas, `caching_sha2_password`, `utf8mb4_unicode_ci` |
 | Schema Migrations | **Flyway** (`spring-boot-starter-flyway` + `flyway-mysql`) | Versioned `V1__*.sql` SQL migrations per service |
 | AI Integration | **Google Gemini REST API** (`gemini-3.5-flash-lite`) | Direct Spring `RestClient` with JSON Schema structured output (no external AI SDK) |
+| Browser Client | **React 19.3.1 + TypeScript 5.7.3 + Vite 6.4.6** | Responsive client; lockfile pins dependency resolution |
 | API Documentation | **Springdoc OpenAPI `3.0.3`** | `webmvc-ui` per business service + Gateway `webflux-ui` aggregator |
 | Build & Containers | **Maven `3.9.9`** (`mvnw`) & **Docker Compose v2** | Independent Maven Wrapper builds and multi-stage Alpine runtime containers |
 
@@ -113,6 +114,11 @@ graph TB
 - Monthly per-category budgets (`POST/GET/PUT/DELETE /api/budgets/**`) with unique `(user_id, category, month)` enforcement (`409 Conflict` on duplicates) and cascading alert deletion.
 - Threshold evaluation at **50% (`THRESHOLD_50`)**, **80% (`THRESHOLD_80`)**, and **100% (`THRESHOLD_100`)** via monotonic, deduplicated alerts (`uk_alerts_budget_type`) with pessimistic row locking (`SELECT ... FOR UPDATE`) and stale-snapshot timestamp ordering (`last_evaluated_at`, `DATETIME(6)`).
 - After an expense CUD transaction commits, Expense Service synchronously notifies `POST /internal/alerts/evaluate` (bounded 2s connect / 3s read timeouts) inside a fault-tolerant `try/catch` block so Alert Service outages never fail committed expenses; missed updates reconcile on demand during `GET /api/budgets`.
+
+### 5. Browser Finance Workspace
+- Sign in or create an account, then review monthly spending, recent transactions, category trends, budgets, alerts, shared groups, settlements, AI insights, and profile details in a responsive dashboard.
+- Personal expenses and shared group ledgers remain distinct in both the UI and backend.
+- JWTs are kept in the current browser session and sent only to public API Gateway routes.
 
 ---
 
@@ -159,12 +165,25 @@ All public endpoints are accessed via the API Gateway at `http://localhost:8080`
 
 Detailed payloads and internal endpoints (`/internal/**`) are documented in [API Contracts](docs/api-contracts.md).
 
+## Run the Browser Client
+
+Start the backend using the Docker Compose steps above, then start the client from a separate terminal:
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Open `http://127.0.0.1:5173`. Vite proxies `/api/**` to `http://127.0.0.1:8080` by default. To use another Gateway address, set `VITE_API_PROXY_TARGET` in `frontend/.env.local` (this file is ignored by Git). The frontend is a separate development server and is not part of Docker Compose.
+
 ---
 
 ## Local Setup (Docker Compose)
 
 ### Prerequisites
 - **Java 21 LTS** (Eclipse Temurin)
+- **Node.js 20+ and npm** (browser client)
 - **Docker Desktop** (with Docker Compose v2)
 - **Maven 3.9+** (or included `mvnw` / `mvnw.cmd` wrappers)
 - **Google Gemini API Key** (optional; required only for `POST /api/analytics/insights`)
@@ -271,7 +290,7 @@ To verify real MySQL `8.4` transaction participation, SQL flush (`EntityManager.
 
 ## Architecture Trade-Offs, Limitations & Verification Honesty
 
-- **Headless Backend Only**: No frontend UI, no bank/payment gateway integration, and no actual money movement (settlements are simplified debt recommendations only).
+- **No Bank or Payment Integration**: The browser client records information entered by the user; it does not connect to banks, initiate payments, or move money (settlements are suggestions only).
 - **No Email/SMS Delivery or Async Brokers**: Threshold alerts are persisted in `alerts_db` and served via REST (`GET /api/alerts`, `PATCH /api/alerts/{id}/read`); Expense-to-Alert evaluation uses bounded synchronous REST (`RestClient`) rather than Kafka/RabbitMQ, relying on `GET /api/budgets` reconciliation if Alert Service was temporarily unreachable.
 - **HS256 Shared JWT Secret**: Chosen for simple stateless Gateway + service validation without JWKS calls; production hardening would migrate to asymmetric RS256/ES256.
 - **No Request Idempotency Keys**: Ledger separation prevents group splits from polluting personal budgets/analytics, but repeated client `POST /api/expenses` or `POST /api/groups/{id}/expenses` calls can still create duplicate entries in V1.
@@ -294,6 +313,7 @@ To verify real MySQL `8.4` transaction participation, SQL flush (`EntityManager.
 | [API Contracts](docs/api-contracts.md) | Public & `/internal/**` endpoints, status codes, DTOs, sequence flows |
 | [Development Guidelines](docs/development-guidelines.md) | Spring Boot 4 conventions, security rules, paise math, testing standards |
 | [Milestone Tracker](docs/milestone-tracker.md) | Day-by-day status, verification evidence, findings, and Day 5 checklist |
+| [Browser Frontend](frontend/) | React + TypeScript account and expense workspace |
 | [Agent Rules](AGENTS.md) | Permanent repository architecture and engineering constraints |
 
 ---

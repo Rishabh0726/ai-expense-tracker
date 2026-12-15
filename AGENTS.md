@@ -24,7 +24,8 @@ Before implementing any feature, read and understand these documents:
 
 ## 2. Architecture Rules
 
-- **Six applications**: api-gateway (8080), user-service (8081), expense-service (8082), analytics-service (8083), splitting-service (8084), alert-service (8085).
+- **Six backend applications**: api-gateway (8080), user-service (8081), expense-service (8082), analytics-service (8083), splitting-service (8084), alert-service (8085).
+- **Browser frontend**: `frontend/` is the React + TypeScript client; it is not a backend microservice and all requests go through the API Gateway.
 - **One MySQL instance**, five logically isolated databases with separate credentials.
 - **No cross-database queries.** Services communicate via synchronous REST only.
 - **No service discovery, Kafka, RabbitMQ, Redis, or Kubernetes.**
@@ -47,6 +48,7 @@ Before implementing any feature, read and understand these documents:
 | Flyway | Managed by Spring Boot | `spring-boot-starter-flyway` + `flyway-mysql` |
 | Gemini API | Direct REST (`RestClient`) | Default model: `gemini-3.5-flash-lite` (configurable; runtime upgrade from `gemini-3.8-flash` per Google recommendation) |
 | Maven | 3.9.9 | Via Maven Wrapper (`mvnw`) |
+| Web client | React 19, TypeScript 5.7, Vite 6 | `frontend/`; versions are pinned by `frontend/package-lock.json` |
 
 Do not upgrade or change versions without updating `docs/technical-decisions.md`.
 
@@ -83,6 +85,7 @@ com.expensetracker.{servicename}/
 - **Transactions** (`@Transactional`) for multi-write operations.
 - **Logging**: SLF4J. Never log passwords, tokens, API keys, or PII.
 - **Date/time**: `LocalDate` for dates, `LocalDateTime` for timestamps, stored as UTC.
+- **Frontend**: TypeScript in `frontend/`; route all public API calls through `frontend/src/api.ts` and the API Gateway. Keep the JWT in `sessionStorage`, never persist it in local storage, and never call `/internal/**` or a service port directly.
 
 ### 4.3 Security Rules
 
@@ -97,6 +100,7 @@ com.expensetracker.{servicename}/
 - Never disable Spring Security to fix integration issues.
 - Never commit secrets, API keys, or real passwords. Use environment variables.
 - Forward `Authorization: Bearer <token>` header for user-authorized inter-service calls.
+- The browser client sends the JWT only as a Bearer token to public Gateway routes; it must not read identity from client-controlled headers.
 
 ### 4.4 Financial Rules
 
@@ -154,7 +158,6 @@ Before declaring any milestone complete:
 ## 7. What NOT to Do
 
 - Do not add Kafka, RabbitMQ, Redis, Eureka, or Kubernetes.
-- Do not build a frontend.
 - Do not implement payment processing or bank integration.
 - Do not introduce shared libraries that couple services.
 - Do not use `double`/`float` for money.

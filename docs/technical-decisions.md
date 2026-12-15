@@ -294,3 +294,21 @@ To verify actual Spring/Hibernate/MySQL transaction participation, `EntityManage
 | Flyway MySQL 8.4 log warning | Documented | Flyway logs community edition compatibility warning for MySQL 8.4, but schemas execute and validate cleanly |
 | Exact Springdoc 3.0.x patch | Resolved | `3.0.3` confirmed compatible with Boot `4.0.10` across all services and Gateway |
 | Primary key strategy | Resolved | `CHAR(36)` UUID consistent across all entities and Flyway DDL |
+
+---
+
+## 16. Browser Frontend
+
+### Decision: React + TypeScript + Vite
+
+| Component | Version / Convention |
+|---|---|
+| React / React DOM | `19.3.1` |
+| TypeScript | `5.7.3` |
+| Vite | `6.4.6` |
+| Icons | `lucide-react 0.468.0` |
+| Dependency reproducibility | Exact resolved versions recorded in `frontend/package-lock.json` |
+| API origin | Relative `/api/**`; Vite proxies to `VITE_API_PROXY_TARGET` (default `http://127.0.0.1:8080`) |
+| Authentication | User Service JWT kept in browser `sessionStorage`; sent only as `Authorization: Bearer` |
+
+The browser client is a separate presentation layer, not a seventh backend service. It communicates only with the public API Gateway, introduces no database or inter-service coupling, and is not included in Docker Compose. Use `npm ci` and `npm run build` from `frontend/` for a reproducible production build.
